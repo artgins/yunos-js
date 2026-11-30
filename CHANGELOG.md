@@ -8,6 +8,13 @@ the JS yunos — the most active-changing layer — evolve on their own line.
 
 ## Unreleased
 
+## gui_treedb 1.4.8, gui_agent 1.5.4 + gobj-ui ^7.32.13 (2026-11-30)
+
+- The title of a confirm dialog keeps the case of its translation. gobj-ui drew it with
+  `text-transform: capitalize`, a capital letter on every word, and 7.32.13 takes that
+  rule out. No code change here.
+- Tests green (311, 573).
+
 ## gui_treedb 1.4.7 + maplibre-gl ^6.20.0 (2026-11-27)
 
 - Dependencies only: maplibre-gl ^6.20.0, vite ^8.4.0, vitest ^5.1.2, i18next ^27.2.10 (`ncu`).
