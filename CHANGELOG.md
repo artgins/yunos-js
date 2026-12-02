@@ -8,6 +8,16 @@ the JS yunos — the most active-changing layer — evolve on their own line.
 
 ## Unreleased
 
+## gui_treedb 1.5.0, gui_agent 1.5.7 + gobj-ui ^7.32.15 (2026-12-02)
+
+- The delete question of the treedb editor is the red one: `[cancel] [delete]`, with the
+  focus on cancel, so Enter deletes nothing. It asked with yes / no / cancel, and its blue
+  "yes" had the focus. No code change here.
+- gui_treedb takes 1.5.0, not 1.4.10: a segment of its version is one digit.
+- Lockfile: terser 5.51.4 (GHSA-6jpm-p5cq-9q44) and serialize-javascript 7.1.4, both of
+  the build only.
+- Tests green (311, 580).
+
 ## gui_treedb 1.4.9, gui_agent 1.5.6 + gobj-ui ^7.32.14 (2026-12-02)
 
 - The confirm dialogs put the action on the right: `[no] [yes]`, `[cancel] [delete]`,
