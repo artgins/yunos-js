@@ -8,6 +8,13 @@ the JS yunos — the most active-changing layer — evolve on their own line.
 
 ## Unreleased
 
+## gui_treedb 1.5.2, gui_agent 1.5.9 + gobj-ui ^7.32.17 (2026-12-02)
+
+- gobj-ui 7.32.17 adds `opts.max_width` to `yui_shell_show_modal`, for a dialog wider than
+  `wide`. Neither app uses it. No code change here.
+- Tests green (311, 580). gui_agent's next release is 1.6.0: a segment of its version is
+  one digit.
+
 ## gui_treedb 1.5.1, gui_agent 1.5.8 + gobj-ui ^7.32.16 (2026-12-02)
 
 - The answers of a confirm dialog have a space between them (12 px). No code change here.
