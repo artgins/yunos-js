@@ -33,7 +33,7 @@ import {
     gobj_find_service, gobj_yuno,
     gobj_start, gobj_start_tree, gobj_stop, gobj_stop_tree, gobj_destroy, gobj_is_running,
     refresh_language,
-    msg_iev_get_stack, kw_get_str,
+    msg_iev_get_stack, msg_iev_read_key, kw_get_str,
 } from "@yuneta/gobj-js";
 
 import {t} from "i18next";
@@ -1445,6 +1445,13 @@ function ac_normalize_route(gobj, event, kw, src)
  ***************************************************************/
 function ac_link_answer(gobj, event, kw, src)
 {
+    /*  A tagged answer is the fetch of one panel (the card of a node in
+     *  C_NODES, a list of yunos, ...), never the live list: a
+     *  `list-agents expand=1` answers cards, not the lines that
+     *  parse_live_hosts() reads, and every tab would turn red.  */
+    if(msg_iev_read_key(kw, "console_purpose")) {
+        return 0;
+    }
     let stk = msg_iev_get_stack(gobj, kw, "command_stack", false);
     let command = kw_get_str(gobj, stk, "command", "", 0);
     if(command === "my-permissions") {

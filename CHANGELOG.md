@@ -8,6 +8,23 @@ the JS yunos — the most active-changing layer — evolve on their own line.
 
 ## Unreleased
 
+## gui_agent 1.5.5 (2026-12-02)
+
+- The table of the nodes (Commands, Terminal): the host and the uuid of a row look like
+  links (`has-text-link`), because a click on them opens the node, each by its own key. A
+  click on the role or the version shows the record of the node in a dialog: its card as
+  the control center has it (`list-agents expand=1`: os, pids, start date, user, yuneta
+  version), as json, without its transport (`__md_iev__`). The table keeps reading the text
+  lines of `list-agents`. The card is asked for when the cell is clicked, tagged
+  `console_purpose` "node_record" with the workspace and the row, and matched to the row by
+  uuid, role, version and hostname.
+- The clicks of that table go through the FSM (`EV_OPEN_NODE`, `EV_TOGGLE_NODE`,
+  `EV_TOGGLE_ALL_NODES`, `EV_SHOW_NODE_RECORD`). They used to call the config service
+  from the callbacks of the table.
+- `C_APP` and `C_NODES` ignore a tagged answer as the list of nodes. A `list-agents expand=1`
+  answers cards, not the lines they read. Without this filter, C_APP draws every tab red.
+- Test: `c_nodes.wiring.test.js`, with 7 cases. 6 of them fail on 1.5.4. Tests green (580).
+
 ## gui_treedb 1.4.8, gui_agent 1.5.4 + gobj-ui ^7.32.13 (2026-11-30)
 
 - The title of a confirm dialog keeps the case of its translation. gobj-ui drew it with

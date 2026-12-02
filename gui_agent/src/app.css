@@ -188,10 +188,12 @@
 }
 
 /*
- *  Host y UUID ABREN el nodo, cada uno dirigiendose a el por lo suyo, asi
- *  que tienen que verse pinchables: en un control center con nodos viejos
- *  ninguna de las dos claves es unica, y cual de las dos distingue a este
- *  nodo de sus gemelos solo lo sabe quien mira la tabla.
+ *  Host and UUID OPEN the node, each addressing it by its own key, so
+ *  they look clickable (link-coloured, has-text-link in the formatter):
+ *  on a control center with old nodes neither key is unique, and which
+ *  one tells this node from its twins only the reader of the table
+ *  knows. Role and version show the record of the node: a pointer, and
+ *  no colour, because they do not open it.
  */
 .NODES_TABLE .NODES_OPENER {
     cursor: pointer;
@@ -199,6 +201,10 @@
 
 .NODES_TABLE .NODES_OPENER:hover {
     text-decoration: underline;
+}
+
+.NODES_TABLE .NODES_RECORD_OPENER {
+    cursor: pointer;
 }
 
 /*

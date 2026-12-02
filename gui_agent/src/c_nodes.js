@@ -23,10 +23,20 @@
  *      three fields together, so a table indexed by one of the repeated
  *      keys stops merging rows that are different nodes.
  *
+ *      A click on any OTHER cell (role, version) shows the node's record
+ *      in a dialog: its card as the control center has it, which is far
+ *      more than the row (os, pids, start date, user, yuneta version).
+ *      The table reads the text lines of `list-agents`, which every
+ *      control center answers; the card comes from `list-agents expand=1`,
+ *      asked when the cell is clicked, tagged console_purpose
+ *      "node_record" with this view's workspace and the row, and matched
+ *      to the row by uuid, role, version and hostname.
+ *
  *      The control-center link re-publishes EV_MT_COMMAND_ANSWER to all
  *      panels, so this view filters by the command in the command_stack
- *      and only handles `list-agents` answers (the Console handles
- *      `command-agent`).
+ *      and only handles untagged `list-agents` answers (the Console
+ *      handles `command-agent`), and its own tagged record answers. A
+ *      tagged answer of another panel is not the node list.
  *
  *          Copyright (c) 2026, ArtGins.
  *          All Rights Reserved.
@@ -48,12 +58,16 @@ import {
     createElement2,
     refresh_language,
     msg_iev_get_stack,
+    msg_iev_write_key,
+    msg_iev_read_key,
     kw_get_str,
+    log_warning,
 } from "@yuneta/gobj-js";
 
 import {t} from "i18next";
 
 import {yui_shell_of} from "@yuneta/gobj-ui/src/c_yui_shell.js";
+import {yui_shell_show_modal, yui_shell_show_warning} from "@yuneta/gobj-ui/src/shell_modals.js";
 import {yui_tabulator_lang, yui_tabulator_relocalize} from "@yuneta/gobj-ui/src/yui_tabulator_i18n.js";
 import {yui_toolbar, yui_toolbar_icon} from "@yuneta/gobj-ui/src/yui_toolbar.js";
 import {
@@ -90,6 +104,7 @@ import {
  *              Constants
  ***************************************************************/
 const GCLASS_NAME = "C_NODES";
+const RECORD_PURPOSE = "node_record";    /*  the tag of the fetch of a node's card  */
 
 
 /***************************************************************
@@ -423,7 +438,8 @@ function build_dom(gobj)
 function make_columns(gobj)
 {
 
-    /*  host: bold when the node is open, and it OPENS -- by hostname.  */
+    /*  host: link-coloured because it OPENS the node -- by hostname --,
+     *  and bold when the node is open by it.  */
     function host_formatter(cell)
     {
         let n = cell.getData();
@@ -432,11 +448,12 @@ function make_columns(gobj)
             return "";      /*  nothing to address it by: no link to offer  */
         }
         let bold = (selected_key(gobj, n) === host)? " has-text-weight-bold": "";
-        return `<span class="NODES_HOST NODES_OPENER${bold}" ` +
+        return `<span class="NODES_HOST NODES_OPENER has-text-link${bold}" ` +
                `title="${esc(t("open by host"))}">${esc(host)}</span>`;
     }
 
-    /*  uuid: muted monospace, and it OPENS too -- by uuid.  */
+    /*  uuid: monospace, link-coloured because it OPENS the node too --
+     *  by uuid.  */
     function uuid_formatter(cell)
     {
         let n = cell.getData();
@@ -445,20 +462,31 @@ function make_columns(gobj)
             return "";
         }
         let bold = (selected_key(gobj, n) === uuid)? " has-text-weight-bold": "";
-        return `<span class="NODES_UUID NODES_OPENER is-family-monospace is-size-7${bold}" ` +
+        return `<span class="NODES_UUID NODES_OPENER has-text-link is-family-monospace is-size-7${bold}" ` +
                `title="${esc(t("open by uuid"))}">${esc(uuid)}</span>`;
+    }
+
+    /*  role, version: plain text, and a click shows the record of the
+     *  node.  */
+    function record_formatter(cell)
+    {
+        return `<span class="NODES_RECORD_OPENER" ` +
+               `title="${esc(t("show node record"))}">${esc(cell.getValue())}</span>`;
     }
 
     function host_click(e, cell)
     {
-        let n = cell.getData();
-        toggle_node_by(gobj, n, n.host || "");
+        gobj_send_event(gobj, "EV_OPEN_NODE", {row: cell.getData().id, by: "host"}, gobj);
     }
 
     function uuid_click(e, cell)
     {
-        let n = cell.getData();
-        toggle_node_by(gobj, n, n.uuid || "");
+        gobj_send_event(gobj, "EV_OPEN_NODE", {row: cell.getData().id, by: "uuid"}, gobj);
+    }
+
+    function record_click(e, cell)
+    {
+        gobj_send_event(gobj, "EV_SHOW_NODE_RECORD", {row: cell.getData().id}, gobj);
     }
 
     /*  Per-row checkbox: checked when the node has an open Console tab.
@@ -479,14 +507,7 @@ function make_columns(gobj)
 
     function sel_click(e, cell)
     {
-        let n = cell.getData();
-        /*
-         *  Unchecking closes the tab that IS open, whichever key opened
-         *  it; checking opens the default one (hostname, else uuid).
-         *  Toggling by the default alone would answer a uuid-opened tab
-         *  by opening a SECOND one next to it.
-         */
-        toggle_node_by(gobj, n, selected_key(gobj, n) || node_id(n));
+        gobj_send_event(gobj, "EV_TOGGLE_NODE", {row: cell.getData().id}, gobj);
     }
 
     /*  Header "select all": checked when every node is selected;
@@ -505,21 +526,7 @@ function make_columns(gobj)
 
     function selall_click(e, column)
     {
-        let config = gobj_read_attr(gobj, "config_svc");
-        let ws = gobj_read_attr(gobj, "workspace");
-        if(!config) {
-            return;
-        }
-        let nodes = gobj_read_attr(gobj, "nodes") || [];
-        let cur = agent_config_get_selected_nodes(config, ws).length;
-        if(nodes.length > 0 && cur >= nodes.length) {
-            agent_config_set_selected_nodes(config, ws, []);
-        } else {
-            agent_config_set_selected_nodes(config, ws, nodes.map((n) => {
-                let id = node_id(n);
-                return {id: id, host: n.host || id};
-            }));
-        }
+        gobj_send_event(gobj, "EV_TOGGLE_ALL_NODES", {}, gobj);
     }
 
     /*  Checkbox first: on mobile the toggle is visible without scrolling
@@ -531,8 +538,10 @@ function make_columns(gobj)
             titleFormatter: selall_formatter, headerClick: selall_click},
         {title: t("host"),    field: "host",    formatter: host_formatter,
             cellClick: host_click},
-        {title: t("role"),    field: "role"},
-        {title: t("version"), field: "version", sorter: version_cmp},
+        {title: t("role"),    field: "role",    formatter: record_formatter,
+            cellClick: record_click},
+        {title: t("version"), field: "version", sorter: version_cmp,
+            formatter: record_formatter, cellClick: record_click},
         {title: t("uuid"),    field: "uuid",    formatter: uuid_formatter,
             cellClick: uuid_click}
     ];
@@ -663,6 +672,108 @@ function apply_filter(gobj)
     }
 }
 
+/***************************************************************
+ *  The row of the table whose identity (node_row_key) is `id`.
+ ***************************************************************/
+function row_of(gobj, id)
+{
+    let nodes = gobj_read_attr(gobj, "nodes") || [];
+    return nodes.find((n) => n.id === id) || null;
+}
+
+/***************************************************************
+ *  Ask the control center for the cards of its nodes
+ *  (`list-agents expand=1`), to show the one of row `n`. Tagged, so
+ *  that this view takes the answer and no panel takes it for the
+ *  node list.
+ ***************************************************************/
+function request_node_record(gobj, n)
+{
+    let link = gobj_read_attr(gobj, "link_svc");
+    if(!link || !agent_link_is_connected(link)) {
+        log_warning(`${gobj_short_name(gobj)}: no link to the control center: no record of '${n.id}'`);
+        return -1;
+    }
+    let kw_send = {expand: 1};
+    msg_iev_write_key(kw_send, "console_purpose", RECORD_PURPOSE);
+    msg_iev_write_key(kw_send, "console_workspace", gobj_read_attr(gobj, "workspace"));
+    msg_iev_write_key(kw_send, "console_record", n.id);
+    agent_link_command(link, "list-agents", kw_send);
+    return 0;
+}
+
+/***************************************************************
+ *  The cards of `list-agents expand=1` that are row `n`: the same
+ *  uuid (`id`), role, version and hostname (`yuno_name`). More than one
+ *  only when twins share all four.
+ ***************************************************************/
+function cards_of_node(cards, n)
+{
+    if(!Array.isArray(cards)) {
+        return [];
+    }
+    return cards.filter((c) => {
+        return c && typeof c === "object" &&
+            (c.id || "") === n.uuid &&
+            (c.yuno_role || "") === n.role &&
+            (c.yuno_version || "") === n.version &&
+            (c.yuno_name || "") === n.host;
+    });
+}
+
+/***************************************************************
+ *  A card without the keys of its transport (`__md_iev__`, any key
+ *  that starts with "__"): what the node is, not how it came.
+ ***************************************************************/
+function card_record(card)
+{
+    let record = {};
+    for(let k of Object.keys(card)) {
+        if(!k.startsWith("__")) {
+            record[k] = card[k];
+        }
+    }
+    return record;
+}
+
+/***************************************************************
+ *  The answer to request_node_record(): show the card of the row in
+ *  a dialog, as indented json.
+ ***************************************************************/
+function node_record_answered(gobj, kw)
+{
+    let shell = yui_shell_of(gobj);
+    if(!shell) {
+        log_error(`${gobj_short_name(gobj)}: no shell to show a node record`);
+        return -1;
+    }
+    let id = msg_iev_read_key(kw, "console_record") || "";
+    if(typeof kw.result === "number" && kw.result < 0) {
+        log_warning(`${gobj_short_name(gobj)}: no record of '${id}': ${kw.comment || "list-agents refused"}`);
+        yui_shell_show_warning(shell, "node record not listed");
+        return -1;
+    }
+    let n = row_of(gobj, id);
+    let matches = n ? cards_of_node(kw.data, n) : [];
+    if(matches.length === 0) {
+        log_warning(`${gobj_short_name(gobj)}: the control center lists no card of '${id}'`);
+        yui_shell_show_warning(shell, "node record not listed");
+        return -1;
+    }
+    let value = (matches.length === 1)? card_record(matches[0]) : matches.map(card_record);
+    let $content = createElement2(
+        ["div", {class: "NODES_RECORD box"}, [
+            ["pre", {class: "NODES_RECORD_JSON is-size-7", style: "white-space:pre-wrap;"},
+                JSON.stringify(value, null, 4)]
+        ]]
+    );
+    yui_shell_show_modal(shell, $content, {
+        dialog: true, wide: true, logical_class: "NODES_RECORD_DIALOG",
+        title: "node record", title_prefix: n.host || n.uuid || "", t: t
+    });
+    return 0;
+}
+
 
 
 
@@ -672,6 +783,76 @@ function apply_filter(gobj)
 
 
 
+
+/***************************************************************
+ *  A click on the host or the uuid of a row: open (or close) the node
+ *  addressed by that key.
+ ***************************************************************/
+function ac_open_node(gobj, event, kw, src)
+{
+    let n = row_of(gobj, kw.row);
+    if(!n) {
+        log_error(`${gobj_short_name(gobj)}: no node row '${kw.row}'`);
+        return -1;
+    }
+    toggle_node_by(gobj, n, (kw.by === "uuid")? (n.uuid || "") : (n.host || ""));
+    return 0;
+}
+
+/***************************************************************
+ *  The checkbox of a row. Unchecking closes the tab that IS open,
+ *  whichever key opened it; checking opens the default one (hostname,
+ *  else uuid). Toggling by the default alone would answer a
+ *  uuid-opened tab by opening a SECOND one next to it.
+ ***************************************************************/
+function ac_toggle_node(gobj, event, kw, src)
+{
+    let n = row_of(gobj, kw.row);
+    if(!n) {
+        log_error(`${gobj_short_name(gobj)}: no node row '${kw.row}'`);
+        return -1;
+    }
+    toggle_node_by(gobj, n, selected_key(gobj, n) || node_id(n));
+    return 0;
+}
+
+/***************************************************************
+ *  The checkbox of the header: select every node, or clear them all
+ *  when all are selected.
+ ***************************************************************/
+function ac_toggle_all_nodes(gobj, event, kw, src)
+{
+    let config = gobj_read_attr(gobj, "config_svc");
+    let ws = gobj_read_attr(gobj, "workspace");
+    if(!config) {
+        log_error(`${gobj_short_name(gobj)}: no agent_config service`);
+        return -1;
+    }
+    let nodes = gobj_read_attr(gobj, "nodes") || [];
+    let cur = agent_config_get_selected_nodes(config, ws).length;
+    if(nodes.length > 0 && cur >= nodes.length) {
+        agent_config_set_selected_nodes(config, ws, []);
+    } else {
+        agent_config_set_selected_nodes(config, ws, nodes.map((n) => {
+            let id = node_id(n);
+            return {id: id, host: n.host || id};
+        }));
+    }
+    return 0;
+}
+
+/***************************************************************
+ *  A click on the role or the version of a row: show its record.
+ ***************************************************************/
+function ac_show_node_record(gobj, event, kw, src)
+{
+    let n = row_of(gobj, kw.row);
+    if(!n) {
+        log_error(`${gobj_short_name(gobj)}: no node row '${kw.row}'`);
+        return -1;
+    }
+    return request_node_record(gobj, n);
+}
 
 /***************************************************************
  *  Ask the control center for the list again.
@@ -753,6 +934,17 @@ function ac_on_close(gobj, event, kw, src)
  ***************************************************************/
 function ac_mt_command_answer(gobj, event, kw, src)
 {
+    let purpose = msg_iev_read_key(kw, "console_purpose");
+    if(purpose === RECORD_PURPOSE) {
+        if(msg_iev_read_key(kw, "console_workspace") === gobj_read_attr(gobj, "workspace")) {
+            node_record_answered(gobj, kw);
+        }
+        return 0;   /*  a record: never the node list  */
+    }
+    if(purpose) {
+        return 0;   /*  another panel's tagged fetch  */
+    }
+
     let stk = msg_iev_get_stack(gobj, kw, "command_stack", false);
     let command = kw_get_str(gobj, stk, "command", "", 0);
     if(command !== "list-agents") {
@@ -852,6 +1044,10 @@ function create_gclass(gclass_name)
             ["EV_SELECTED_NODES_CHANGED", ac_selected_nodes_changed, null],
             ["EV_REFRESH",              ac_refresh,               null],
             ["EV_COPY_JSON",            ac_copy_json,             null],
+            ["EV_OPEN_NODE",            ac_open_node,             null],
+            ["EV_TOGGLE_NODE",          ac_toggle_node,           null],
+            ["EV_TOGGLE_ALL_NODES",     ac_toggle_all_nodes,      null],
+            ["EV_SHOW_NODE_RECORD",     ac_show_node_record,      null],
             ["EV_TIMEOUT",              ac_timeout,               null]
         ]]
     ];
@@ -867,6 +1063,10 @@ function create_gclass(gclass_name)
         ["EV_SELECTED_NODES_CHANGED", 0],
         ["EV_REFRESH",              0],
         ["EV_COPY_JSON",            0],
+        ["EV_OPEN_NODE",            0],
+        ["EV_TOGGLE_NODE",          0],
+        ["EV_TOGGLE_ALL_NODES",     0],
+        ["EV_SHOW_NODE_RECORD",     0],
         ["EV_TIMEOUT",              0]
     ];
 

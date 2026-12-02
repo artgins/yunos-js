@@ -59,6 +59,7 @@
  *          node scripts/qa.mjs --check roles           # the roles of a store: what each grants, its sheet
  *          node scripts/qa.mjs --check roleswrite      # a role created, edited and deleted (leaves none)
  *          node scripts/qa.mjs --check permlive        # controls follow a role taken and given, no reload (QA_PERM_OFF, QA_PERM_ON)
+ *          node scripts/qa.mjs --check noderecord      # the nodes table: host/uuid links, a node's card in a dialog
  *
  *      A BUILD NOT DEPLOYED YET is checked against the same live plane with
  *      --dist: every GET of the plane's origin that names a file of that
@@ -1099,6 +1100,109 @@ async function check_controlstate(page, args, step, out_dir)
     return ok;
 }
 
+/*
+ *  --check noderecord: the table of the nodes of Commands. Host and uuid
+ *  are link-coloured (they open the node), role is not; a real click on
+ *  the host of the first row opens its tab, and a click on its version
+ *  shows its card in a dialog: its hostname, its os, no __md_iev__. The
+ *  answer of the card (a tagged `list-agents expand=1`) turns no tab red:
+ *  C_APP must not take it for the list of live nodes. The tab opened is
+ *  closed again. Read only on the control center.
+ */
+async function check_noderecord(page, args, step, out_dir)
+{
+    await page.evaluate(() => {
+        window.location.hash = "#/commands/nodes";
+    });
+    const $host = page.locator(".NODES_TABLE .tabulator-row .NODES_HOST:visible").first();
+    try {
+        await $host.waitFor({timeout: DEFAULTS.TIMEOUT});
+    } catch(e) {
+        step("check noderecord", false, "no row in the table of the nodes");
+        return false;
+    }
+    let ok = true;
+    let detail = "";
+    const host = (await $host.textContent()).trim();
+    const colors = await page.evaluate(() => {
+        const color = (sel) => {
+            const $e = document.querySelector(sel);
+            return $e ? getComputedStyle($e).color : "";
+        };
+        return {
+            host: color(".NODES_TABLE .NODES_HOST.has-text-link"),
+            uuid: color(".NODES_TABLE .NODES_UUID.has-text-link"),
+            role: color(".NODES_TABLE .tabulator-cell[tabulator-field='role'] .NODES_RECORD_OPENER")
+        };
+    });
+    if(!colors.host || !colors.uuid || !colors.role || colors.host === colors.role) {
+        ok = false;
+    }
+    detail += `host color '${colors.host}', uuid '${colors.uuid}', role '${colors.role}'`;
+
+    const click_center = async ($el) => {
+        const box = await $el.boundingBox();
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    const tabs = () => page.evaluate(() => ({
+        on: document.querySelectorAll(".yui-nav-connected").length,
+        off: document.querySelectorAll(".yui-nav-disconnected").length
+    }));
+
+    await click_center($host);
+    await page.waitForTimeout(1500);
+    const before = await tabs();
+    if(before.on < 1) {
+        ok = false;
+        detail += `; the click on '${host}' opened no tab`;
+    }
+    await page.evaluate(() => {
+        window.location.hash = "#/commands/nodes";
+    });
+    await page.waitForTimeout(800);
+
+    const $row = page.locator(".NODES_TABLE .tabulator-row", {
+        has: page.locator(".NODES_HOST", {hasText: host})
+    }).first();
+    await click_center($row.locator(".tabulator-cell[tabulator-field='version'] .NODES_RECORD_OPENER"));
+    const $json = page.locator(".NODES_RECORD_JSON:visible").first();
+    let record = null;
+    try {
+        await $json.waitFor({timeout: DEFAULTS.TIMEOUT});
+        record = JSON.parse(await $json.textContent());
+    } catch(e) {
+        ok = false;
+        detail += `; no record dialog (${e.message.split("\n")[0]})`;
+    }
+    await page.screenshot({path: join(out_dir, "check_noderecord.png"), fullPage: true});
+    if(record) {
+        const one = Array.isArray(record) ? record[0] : record;
+        if(one.yuno_name !== host || !one.os || "__md_iev__" in one) {
+            ok = false;
+        }
+        detail += `; record of '${one.yuno_name}', os '${one.os && one.os.pretty_name}', ` +
+            `${Object.keys(one).length} keys, __md_iev__ ${"__md_iev__" in one ? "SHOWN" : "left out"}`;
+    }
+    await page.waitForTimeout(1000);
+    const after = await tabs();
+    if(after.off !== before.off || after.on !== before.on) {
+        ok = false;
+    }
+    detail += `; tabs green/red before ${before.on}/${before.off}, after ${after.on}/${after.off}`;
+
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(500);
+    const still = await page.locator(".NODES_RECORD_JSON:visible").count();
+    if(still !== 0) {
+        ok = false;
+        detail += "; Escape did not close the dialog";
+    }
+    await click_center($row.locator(".NODES_HOST"));
+    await page.waitForTimeout(800);
+    step("check noderecord: host/uuid are links, a node's card in a dialog, no tab turned red", ok, detail);
+    return ok;
+}
+
 const CHECKS = {
     schemaback: check_schemaback,
     gobjtree: check_gobjtree,
@@ -1112,6 +1216,7 @@ const CHECKS = {
     roles: check_roles,
     roleswrite: check_roleswrite,
     permlive: check_permlive,
+    noderecord: check_noderecord,
 };
 
 /*

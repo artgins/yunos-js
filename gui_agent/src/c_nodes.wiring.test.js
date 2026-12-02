@@ -1,0 +1,283 @@
+/***********************************************************************
+ *          c_nodes.wiring.test.js
+ *
+ *      The node picker (C_NODES) driven through its FSM: the table of
+ *      the nodes of the control center, its clicks, and the record of a
+ *      node. The link, the shell and the table are doubles; the config
+ *      service is the real C_AGENT_CONFIG. What is asserted is what the
+ *      view SENDS, what each answer does to the table, and the dialog of
+ *      a record.
+ *
+ *          Copyright (c) 2026, ArtGins.
+ *          All Rights Reserved.
+ ***********************************************************************/
+import {describe, test, expect, beforeAll, beforeEach, vi} from "vitest";
+import {install_dom_double} from "../test/dom_double.js";
+
+install_dom_double();
+
+/*  yui_toolbar() watches its width with a ResizeObserver: the document
+ *  double has none.  */
+if(typeof globalThis.ResizeObserver === "undefined") {
+    globalThis.ResizeObserver = class {
+        observe() {
+        }
+        unobserve() {
+        }
+        disconnect() {
+        }
+    };
+}
+
+const modals = [];
+const warnings_shown = [];
+vi.mock("@yuneta/gobj-ui/src/shell_modals.js", () => ({
+    yui_shell_show_modal: (shell, $content, opts) => {
+        const modal = {$content, opts, closed: false};
+        modals.push(modal);
+        return {close() {
+            modal.closed = true;
+        }};
+    },
+    yui_shell_show_warning: (shell, message) => {
+        warnings_shown.push(message);
+    },
+}));
+
+const test_shell = {shell: null};
+vi.mock("@yuneta/gobj-ui/src/c_yui_shell.js", () => ({
+    yui_shell_of: () => test_shell.shell,
+}));
+
+vi.mock("@yuneta/gobj-ui/src/yui_tabulator_i18n.js", () => ({
+    yui_tabulator_lang: () => ({}),
+    yui_tabulator_relocalize: () => {},
+    /*  read by yui_table_standard.js, the standard table  */
+    yui_tabulator_name_filters: () => {},
+}));
+
+vi.mock("@yuneta/gobj-ui/src/yui_inputs.js", () => ({
+    attach_clear: () => {},
+}));
+
+vi.mock("tabulator-tables", () => ({
+    TabulatorFull: class {
+        constructor(el, options) {
+            this.options = options;
+            this.data = [];
+        }
+        on(ev, fn) {
+            if(ev === "tableBuilt") {
+                fn();
+            }
+        }
+        setData(d) {
+            this.data = d;
+        }
+        replaceData(d) {
+            this.data = d;
+        }
+        getRows() {
+            return [];
+        }
+        setFilter() {}
+        clearFilter() {}
+        setColumns() {}
+        destroy() {}
+    }
+}));
+
+const {
+    SDATA, SDATA_END, data_type_t, event_flag_t,
+    gclass_create,
+    gobj_start_up, gobj_create_yuno, gobj_create, gobj_create_service,
+    gobj_start, gobj_send_event, gobj_change_state,
+    gobj_read_attr,
+    set_log_callback,
+    register_c_timer,
+} = await import("@yuneta/gobj-js");
+const {register_c_agent_config, agent_config_is_node_selected} = await import("./c_agent_config.js");
+const {register_c_nodes} = await import("./c_nodes.js");
+
+const logged = [];
+const sent = [];
+
+function iev_command_parser(gobj, command, kw, src)
+{
+    sent.push({command, kw});
+    return null;
+}
+
+let host = null;
+let link = null;
+let config = null;
+let view = null;
+let n_views = 0;
+
+const LINES = [
+    "UUID:uuid-a (yuneta_agent, 7.32.12) HOSTNAME:'node-a'",
+    "UUID:uuid-b (yuneta_agent, 7.32.9) HOSTNAME:'node-b'"
+];
+
+function card(id, name, version, extra)
+{
+    return Object.assign({
+        id: id, yuno_role: "yuneta_agent", yuno_name: name, yuno_version: version,
+        os: {id: "debian", version_id: "13"},
+        __md_iev__: {ievent_gate_stack: [{host: name}]}
+    }, extra || {});
+}
+
+beforeAll(() => {
+    gobj_start_up(null, null, null, null, null, null, null);
+    set_log_callback((level, msg) => {
+        logged.push({level: String(level), msg: String(msg)});
+    });
+    register_c_timer();
+    register_c_agent_config();
+    register_c_nodes();
+
+    gclass_create("C_TEST_HOST", [], [["ST_IDLE", []]], {}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
+    gclass_create("C_TEST_SHELL", [["EV_LANGUAGE_CHANGED", event_flag_t.EVF_OUTPUT_EVENT]],
+        [["ST_IDLE", []]], {}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
+    gclass_create("C_TEST_IEV", [], [["ST_SESSION", []], ["ST_DISCONNECTED", []]],
+        {mt_command_parser: iev_command_parser}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
+    gclass_create("C_TEST_LINK", [
+        ["EV_ON_OPEN",           event_flag_t.EVF_OUTPUT_EVENT],
+        ["EV_ON_CLOSE",          event_flag_t.EVF_OUTPUT_EVENT],
+        ["EV_MT_COMMAND_ANSWER", event_flag_t.EVF_OUTPUT_EVENT]
+    ], [["ST_IDLE", []]], {}, 0,
+        [SDATA(data_type_t.DTP_POINTER, "iev", 0, null, "session"), SDATA_END()], {}, 0, 0, 0, 0);
+
+    const yuno = gobj_create_yuno("nodes_yuno", "C_TEST_HOST", {});
+    gobj_start(yuno);
+    const iev = gobj_create_service("iev", "C_TEST_IEV", {}, yuno);
+    gobj_change_state(iev, "ST_SESSION");
+    link = gobj_create_service("agent_link", "C_TEST_LINK", {iev: iev}, yuno);
+    config = gobj_create_service("agent_config", "C_AGENT_CONFIG", {}, yuno);
+    gobj_start(config);
+    test_shell.shell = gobj_create_service("shell", "C_TEST_SHELL", {}, yuno);
+    host = gobj_create("host", "C_TEST_HOST", {}, yuno);
+});
+
+beforeEach(() => {
+    logged.length = 0;
+    sent.length = 0;
+    modals.length = 0;
+    warnings_shown.length = 0;
+    view = gobj_create(`nodes_${++n_views}`, "C_NODES", {workspace: "commands"}, host);
+    gobj_start(view);
+    answer({command: "list-agents", data: LINES});
+    sent.length = 0;
+});
+
+/*  An answer of the control center, as the link re-publishes it.  */
+function answer({command, data, md = {}, result = 0, comment = ""})
+{
+    gobj_send_event(view, "EV_MT_COMMAND_ANSWER", {
+        result: result, comment: comment, data: data,
+        __md_iev__: Object.assign({}, md, {command_stack: [{command: command, kw: {}}]})
+    }, link);
+}
+
+function rows()
+{
+    return gobj_read_attr(view, "nodes");
+}
+
+function column(field)
+{
+    return gobj_read_attr(view, "tabulator").options.columns.find((c) => c.field === field);
+}
+
+function fake_cell(n, field)
+{
+    return {getData: () => n, getValue: () => n[field]};
+}
+
+function errors()
+{
+    return logged.filter((l) => l.level === "error").map((l) => l.msg);
+}
+
+describe("the table of the nodes", () => {
+
+    test("an untagged list-agents fills it; a tagged answer of another panel does not", () => {
+        expect(rows().map((n) => n.host)).toEqual(["node-a", "node-b"]);
+        answer({command: "list-agents", data: ["UUID:x (yuneta_agent, 7.32.12) HOSTNAME:'other'"],
+                md: {console_purpose: "statnodes"}});
+        expect(rows().map((n) => n.host)).toEqual(["node-a", "node-b"]);
+    });
+
+    test("host and uuid are links that open the node; role and version show its record", () => {
+        const n = rows()[0];
+        const host_html = column("host").formatter(fake_cell(n, "host"));
+        const uuid_html = column("uuid").formatter(fake_cell(n, "uuid"));
+        expect(host_html).toContain("NODES_OPENER has-text-link");
+        expect(uuid_html).toContain("NODES_OPENER has-text-link");
+        for(const field of ["role", "version"]) {
+            const html = column(field).formatter(fake_cell(n, field));
+            expect(html).toContain("NODES_RECORD_OPENER");
+            expect(html).not.toContain("has-text-link");
+        }
+    });
+
+    test("a click on host or uuid opens the node by that key, and a second one closes it", () => {
+        const n = rows()[1];
+        column("uuid").cellClick(null, fake_cell(n, "uuid"));
+        expect(agent_config_is_node_selected(config, "commands", "uuid-b")).toBe(true);
+        expect(agent_config_is_node_selected(config, "commands", "node-b")).toBe(false);
+        column("uuid").cellClick(null, fake_cell(n, "uuid"));
+        expect(agent_config_is_node_selected(config, "commands", "uuid-b")).toBe(false);
+        column("host").cellClick(null, fake_cell(n, "host"));
+        expect(agent_config_is_node_selected(config, "commands", "node-b")).toBe(true);
+        column("host").cellClick(null, fake_cell(n, "host"));
+        expect(errors()).toEqual([]);
+    });
+});
+
+describe("the record of a node", () => {
+
+    test("a click on role or version asks for the cards, tagged with the workspace and the row", () => {
+        const n = rows()[0];
+        column("version").cellClick(null, fake_cell(n, "version"));
+        const asked = sent.filter((r) => r.command === "list-agents");
+        expect(asked.length).toBe(1);
+        expect(asked[0].kw.expand).toBe(1);
+        expect(asked[0].kw.__md_iev__).toMatchObject({
+            console_purpose: "node_record", console_workspace: "commands", console_record: n.id
+        });
+    });
+
+    test("the answer shows the card of the row, without its transport, and leaves the table", () => {
+        const n = rows()[0];
+        answer({command: "list-agents", md: {console_purpose: "node_record",
+            console_workspace: "commands", console_record: n.id},
+            data: [card("uuid-b", "node-b", "7.32.9"), card("uuid-a", "node-a", "7.32.12", {pid: 4321})]});
+        expect(modals.length).toBe(1);
+        expect(modals[0].opts).toMatchObject({title: "node record", title_prefix: "node-a", dialog: true});
+        const shown = JSON.parse(modals[0].$content.textContent);
+        expect(shown).toMatchObject({id: "uuid-a", yuno_name: "node-a", pid: 4321, os: {id: "debian"}});
+        expect(shown.__md_iev__).toBeUndefined();
+        expect(modals[0].$content.textContent).toContain('\n    "id"');
+        expect(rows().map((n2) => n2.host)).toEqual(["node-a", "node-b"]);
+    });
+
+    test("the record answer of another workspace is not shown here", () => {
+        const n = rows()[0];
+        answer({command: "list-agents", md: {console_purpose: "node_record",
+            console_workspace: "terminal", console_record: n.id},
+            data: [card("uuid-a", "node-a", "7.32.12")]});
+        expect(modals.length).toBe(0);
+        expect(rows().length).toBe(2);
+    });
+
+    test("a row the control center no longer lists gives a warning, no dialog", () => {
+        const n = rows()[1];
+        answer({command: "list-agents", md: {console_purpose: "node_record",
+            console_workspace: "commands", console_record: n.id},
+            data: [card("uuid-a", "node-a", "7.32.12")]});
+        expect(modals.length).toBe(0);
+        expect(warnings_shown).toEqual(["node record not listed"]);
+    });
+});
