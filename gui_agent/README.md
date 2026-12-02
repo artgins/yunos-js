@@ -1440,7 +1440,11 @@ summary.
   popovers; a terminal (`>_`) icon for the Console nav tab and Execute button;
   theme-aware response panes and active rows for dark mode.
 - **Nodes.** Compact searchable/sortable nodes list on Tabulator with
-  active-row highlight and a single search+refresh toolbar line.
+  active-row highlight and a single search+refresh toolbar line. The host
+  and the uuid of a row are link-coloured: a click on one opens the node,
+  each by its own key. A click on the role or the version shows the record
+  of the node in a dialog: its card as the control center has it
+  (`list-agents expand=1`), as json, without `__md_iev__` (1.5.5).
 - **Session.** Silent recovery after a sleep/reconnect NAK (refresh + reopen)
   instead of dropping to the login screen. A **transient** BFF outage during a
   token refresh (unreachable / 5xx, e.g. while a node reboots) is likewise
