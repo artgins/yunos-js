@@ -8,6 +8,13 @@ the JS yunos — the most active-changing layer — evolve on their own line.
 
 ## Unreleased
 
+## gui_treedb 1.4.9, gui_agent 1.5.6 + gobj-ui ^7.32.14 (2026-12-02)
+
+- The confirm dialogs put the action on the right: `[no] [yes]`, `[cancel] [delete]`,
+  `[no] [cancel] [yes]`. The red question opens with the focus on cancel, so Enter no
+  longer confirms it. No code change here.
+- Tests green (311, 580).
+
 ## gui_agent 1.5.5 (2026-12-02)
 
 - The table of the nodes (Commands, Terminal): the host and the uuid of a row look like
