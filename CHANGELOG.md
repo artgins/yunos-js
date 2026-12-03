@@ -8,17 +8,32 @@ the JS yunos — the most active-changing layer — evolve on their own line.
 
 ## Unreleased
 
+- gui_agent: an answer of one node no longer shows in the panel of another node. Each
+  panel took an answer as its own by keys that come back from the agent, so a node that the
+  client asked something could write the key of another node there. With a control center
+  of SDK 7.33.0 or later, the panel checks `cc_answered_by.id` against the uuid of its node:
+  the key itself, or the uuid that `list-agents` gave with that hostname. It drops any other
+  answer, with one warning per minute. This covers the console, the terminal, the live view,
+  Schemas, Users, the tree picker and the treedb adapter. Until the first node list arrives
+  (a user who may only watch a scenario never gets one), an answer is taken as before. Up to
+  gui_agent 1.5.9 nothing checked which node answered. README: "Which node answered".
+- gui_agent, Users: the status filter of the users and of the roles searches each word from
+  its start. Up to gui_agent 1.5.9 "habilitado" also found the disabled ones (since 1.4.11).
 - gui_agent: the host, uuid, role and version of the nodes table are buttons. Tab reaches
   them, Enter and Space press them, and a reader hears the value and what the button
   does. Up to gui_agent 1.5.9 they were spans with a title only: no name for a reader and
   no keyboard. Host and uuid date from 0.22.x, and role and version open the record since
-  1.5.5. `c_nodes.wiring.test.js` holds them.
+  1.5.5. Opening a node with Enter or Space keeps the focus on the button: the selection
+  change updates the rows in place instead of drawing every row again.
+  `c_nodes.wiring.test.js` holds them.
 - gui_agent: the QA drivers add `Playwright` to the user agent of their browser. Up to
   gui_agent 1.5.9 each QA run with Firefox counted as a visitor in the webstats report of
   the node.
 - gui_treedb, Connections: the status column has a filter, which searches the words that
-  the cell shows. It is applied again when a link goes up or down. Up to gui_treedb 1.5.2
-  the column had no filter (since 1.3.11).
+  the cell shows, each from its start. So "connected" does not find "Disconnected", and
+  "conectado" does not find "Desconectado". When a link goes up or down, only its row is
+  drawn again, and the filter runs again when one is set. Up to gui_treedb 1.5.2 the column
+  had no filter (since 1.3.11), and each link event drew every row of the page again.
 - gui_treedb, Connections: "K to browse" changes language with the page, and the page
   shows it when it opens. Up to gui_treedb 1.5.2 it stayed in the language it was drawn
   in until the next reload, and the page opened with the line empty.
