@@ -8,6 +8,28 @@ the JS yunos — the most active-changing layer — evolve on their own line.
 
 ## Unreleased
 
+- gui_agent: the link to the control center and the direct link of the Monitor to an agent
+  take an event only from their own transport. Up to gui_agent 1.5.9 a node of one link could
+  address the other link by its service name, and that link passed the event on as its own:
+  an agent of the direct link could make the control center link take its answers, and a node
+  of the control center could put its answers in the live view as the direct agent's. With no
+  direct link open, each such message was an "Event NOT DEFINED in state" ERROR in the
+  browser. Now it is dropped with one WARNING per minute that gives the count.
+- gui_agent, live view: up to gui_agent 1.5.9 a node could show its data in the gobj tree
+  window of a yuno of another node, and could answer a control step (start, stop, restart,
+  the switch of a yuno) of a yuno of another node, so the control went on or failed on its
+  word. Now a tree takes an answer only from the node of its own yuno, and a step or a reset
+  only from its own node and yuno, once.
+- gui_agent README: the host of an `agent_url` is the hostname or the address that the node
+  had when it was accepted, never a loopback host or an `xn--` label. A node accepted by an
+  earlier control center has neither until an operator runs `accept-hostname`.
+- gui_treedb: `C_TRANGER_VIEW` takes what the backend says from its own connection only.
+  `EV_MT_COMMAND_ANSWER` and `EV_TRANGER_RECORD_ADDED` are taken only when their `src` is the
+  `C_IEVENT_CLI` of the connection of the view; any other is dropped with a WARNING once a
+  minute, with the count. Up to gui_treedb 1.5.2, with two connections, one backend reached
+  the tranger view of the other by its name: its topics, keys and pages painted there, and a
+  key that it chose could be deleted on the other backend. The gobj-ui treedb views get the
+  same rule when the gobj-ui range is raised.
 - gui_agent: an answer of one node no longer shows in the panel of another node. Each
   panel took an answer as its own by keys that come back from the agent, so a node that the
   client asked something could write the key of another node there. With a control center
@@ -17,8 +39,9 @@ the JS yunos — the most active-changing layer — evolve on their own line.
   `info-machine` or `watch-scenario`. It drops any other answer, with one warning per
   minute. This covers the console, the terminal, the live view, Schemas, Users, the tree
   picker and the treedb adapter. What the link knows starts empty at each session and goes
-  with a logout. Up to gui_agent 1.5.9 nothing checked which node answered. README: "Which
-  node answered".
+  with a logout. A dropped stream frame (a console, a reading) of another node is said with
+  that WARNING, not with an ERROR "kw must be list or dict". Up to gui_agent 1.5.9 nothing
+  checked which node answered. README: "Which node answered".
 - gui_agent: an answer that a node gave is no longer taken as an answer of the control
   center. An answer with no `cc_answered_by` is the control center's own (SDK 7.33.0+). This
   applies to the Scenarios list, the live view (the answers to `scenarios`,
