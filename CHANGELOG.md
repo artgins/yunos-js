@@ -8,6 +8,25 @@ the JS yunos — the most active-changing layer — evolve on their own line.
 
 ## Unreleased
 
+- gui_agent: the host, uuid, role and version of the nodes table are buttons. Tab reaches
+  them, Enter and Space press them, and a reader hears the value and what the button
+  does. Up to gui_agent 1.5.9 they were spans with a title only: no name for a reader and
+  no keyboard. Host and uuid date from 0.22.x, and role and version open the record since
+  1.5.5. `c_nodes.wiring.test.js` holds them.
+- gui_agent: the QA drivers add `Playwright` to the user agent of their browser. Up to
+  gui_agent 1.5.9 each QA run with Firefox counted as a visitor in the webstats report of
+  the node.
+- gui_treedb, Connections: the status column has a filter, which searches the words that
+  the cell shows. It is applied again when a link goes up or down. Up to gui_treedb 1.5.2
+  the column had no filter (since 1.3.11).
+- gui_treedb, Connections: "K to browse" changes language with the page, and the page
+  shows it when it opens. Up to gui_treedb 1.5.2 it stayed in the language it was drawn
+  in until the next reload, and the page opened with the line empty.
+- gui_treedb, Preferences: the box of the live buffer goes through the FSM of the page
+  (`EV_SET_LIVE_MAX`), so the machine trace shows it. Nothing changes on screen.
+- The tags `gui_treedb-1.2.8` (on `9ad9174`) and `gui_treedb-1.4.7` (on `9dcce27`) were
+  missing, and are now made.
+
 ## gui_treedb 1.5.2, gui_agent 1.5.9 + gobj-ui ^7.32.17 (2026-12-02)
 
 - gobj-ui 7.32.17 adds `opts.max_width` to `yui_shell_show_modal`, for a dialog wider than
