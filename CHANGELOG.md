@@ -11,12 +11,24 @@ the JS yunos — the most active-changing layer — evolve on their own line.
 - gui_agent: an answer of one node no longer shows in the panel of another node. Each
   panel took an answer as its own by keys that come back from the agent, so a node that the
   client asked something could write the key of another node there. With a control center
-  of SDK 7.33.0 or later, the panel checks `cc_answered_by.id` against the uuid of its node:
-  the key itself, or the uuid that `list-agents` gave with that hostname. It drops any other
-  answer, with one warning per minute. This covers the console, the terminal, the live view,
-  Schemas, Users, the tree picker and the treedb adapter. Until the first node list arrives
-  (a user who may only watch a scenario never gets one), an answer is taken as before. Up to
-  gui_agent 1.5.9 nothing checked which node answered. README: "Which node answered".
+  of SDK 7.33.0 or later, the panel takes an answer only when `cc_answered_by.id` is the
+  uuid that the control center sent the panel's last request to. The control center says
+  that uuid in the `data` of its first answer to `command-agent`, `stats-agent`,
+  `info-machine` or `watch-scenario`. It drops any other answer, with one warning per
+  minute. This covers the console, the terminal, the live view, Schemas, Users, the tree
+  picker and the treedb adapter. What the link knows starts empty at each session and goes
+  with a logout. Up to gui_agent 1.5.9 nothing checked which node answered. README: "Which
+  node answered".
+- gui_agent: an answer that a node gave is no longer taken as an answer of the control
+  center. An answer with no `cc_answered_by` is the control center's own (SDK 7.33.0+). This
+  applies to the Scenarios list, the live view (the answers to `scenarios`,
+  `save-scenario`, `delete-scenario`, `run-scenario` and `scenario-runs`, and the dispatch
+  acks), the node list and the node record, the tree picker, and the nodes alive and
+  `my-permissions` of `C_APP`. Up to gui_agent 1.5.9, a node that the client asked something
+  could answer with their keys: then its scenario was watched, and a scenario with an
+  `agent_url` connected there with the access token of the user, or its data became the
+  permissions of the user or the node list. With a control center before 7.33.0 every
+  answer is taken, as before.
 - gui_agent, Users: the status filter of the users and of the roles searches each word from
   its start. Up to gui_agent 1.5.9 "habilitado" also found the disabled ones (since 1.4.11).
 - gui_agent: the host, uuid, role and version of the nodes table are buttons. Tab reaches
@@ -32,8 +44,10 @@ the JS yunos — the most active-changing layer — evolve on their own line.
 - gui_treedb, Connections: the status column has a filter, which searches the words that
   the cell shows, each from its start. So "connected" does not find "Disconnected", and
   "conectado" does not find "Desconectado". When a link goes up or down, only its row is
-  drawn again, and the filter runs again when one is set. Up to gui_treedb 1.5.2 the column
-  had no filter (since 1.3.11), and each link event drew every row of the page again.
+  drawn again. When a filter is set, it runs again once for all the link events of one
+  turn, so a backend that closes all its links at once costs one pass. Up to gui_treedb
+  1.5.2 the column had no filter (since 1.3.11), and each link event drew every row of the
+  page again.
 - gui_treedb, Connections: "K to browse" changes language with the page, and the page
   shows it when it opens. Up to gui_treedb 1.5.2 it stayed in the language it was drawn
   in until the next reload, and the page opened with the line empty.
