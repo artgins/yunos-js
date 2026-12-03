@@ -58,6 +58,7 @@ import {
     gobj_unsubscribe_event,
     gobj_find_service,
     gobj_send_event,
+    gobj_post_event,
     gobj_is_destroying,
     createElement2, refresh_language,
 } from "@yuneta/gobj-js";
@@ -138,6 +139,7 @@ let PRIVATE_DATA = {
     $help_btn:    null,   /*  the (i) that folds/unfolds it  */
     $import_file: null,   /*  hidden <input type=file> of the Import button  */
     resize_pending: false,/*  a parent re-measure is already queued for this frame  */
+    refilter_posted: false,/*  a pass of the status filter is posted for this turn  */
 };
 let __gclass__ = null;
 
@@ -1149,6 +1151,24 @@ function reload_table(gobj, show_id)
 }
 
 /***************************************************************
+ *  Ask the status filter again ONCE for all the link events of this
+ *  turn (EV_REFILTER_STATUS, posted to myself): a backend that goes
+ *  down closes all its links at once, and each pass asks the status
+ *  of every row. Up to gui_treedb 1.5.2 each event made its own pass.
+ ***************************************************************/
+function post_status_refilter(gobj)
+{
+    let priv = gobj.priv;
+    if(priv.refilter_posted) {
+        return;
+    }
+    if(gobj_post_event(gobj, "EV_REFILTER_STATUS", {}, gobj) < 0) {
+        return;     // Error already logged
+    }
+    priv.refilter_posted = true;
+}
+
+/***************************************************************
  *  Bring a row into view: its page, then the row. A row that the
  *  header filters hide has nothing to show, and that is the
  *  reader's filter, not an error.
@@ -1184,7 +1204,7 @@ function refresh_status(gobj, conn_id)
          *  changed: a filter on it is asked again, or a row that no
          *  longer says the term stays on screen.  */
         if(table.getHeaderFilterValue("_status")) {
-            table.refreshFilter();
+            post_status_refilter(gobj);
         }
         if(conn_id) {
             let row = table.getRow(conn_id);
@@ -1214,6 +1234,30 @@ function refresh_status(gobj, conn_id)
 function ac_conn_status(gobj, event, kw, src)
 {
     refresh_status(gobj, (kw && kw.conn_id) || "");
+    return 0;
+}
+
+/***************************************************************
+ *  The pass of the status filter that the link events of the last
+ *  turn asked for (post_status_refilter()). A filter cleared since
+ *  then needs none.
+ ***************************************************************/
+function ac_refilter_status(gobj, event, kw, src)
+{
+    let priv = gobj.priv;
+    priv.refilter_posted = false;
+
+    let table = gobj_read_attr(gobj, "tabulator");
+    if(!table) {
+        return 0;
+    }
+    try {
+        if(table.getHeaderFilterValue("_status")) {
+            table.refreshFilter();
+        }
+    } catch(e) {
+        log_warning(`${GCLASS_NAME}: table mid-rebuild: ${e}`);
+    }
     return 0;
 }
 
@@ -2129,6 +2173,7 @@ function create_gclass(gclass_name)
         ["ST_IDLE", [
             ["EV_ON_OPEN",              ac_conn_status,          null],
             ["EV_ON_CLOSE",             ac_conn_status,          null],
+            ["EV_REFILTER_STATUS",      ac_refilter_status,      null],
             ["EV_TREEDB_SCAN_DONE",     ac_scan_done,            null],
             ["EV_TREEDB_SCAN_ERROR",    ac_scan_error,           null],
             ["EV_LANGUAGE_CHANGED",     ac_language_changed,     null],
@@ -2157,6 +2202,7 @@ function create_gclass(gclass_name)
     const event_types = [
         ["EV_ON_OPEN",              0],
         ["EV_ON_CLOSE",             0],
+        ["EV_REFILTER_STATUS",      0],
         ["EV_TREEDB_SCAN_DONE",     0],
         ["EV_TREEDB_SCAN_ERROR",    0],
         ["EV_LANGUAGE_CHANGED",     0],

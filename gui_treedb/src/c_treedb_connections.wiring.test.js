@@ -13,7 +13,9 @@
  *        "disconnected"). A status that changes asks the filter again, or
  *        a row that no longer says the term stays on screen, and repaints
  *        its own row only. Up to gui_treedb 1.5.2 the column had no
- *        filter.
+ *        filter. The link events of one turn ask the filter ONCE (an
+ *        event the view posts to itself): a backend that goes down
+ *        closes all its links at once.
  *      - "K to browse" over the table changes language: its word carries
  *        its key. Up to gui_treedb 1.5.2 it was one text, and it stayed
  *        in the language it was drawn in until the next reload.
@@ -209,6 +211,14 @@ function row(conn_id)
     return table().data.find((r) => r.conn_id === conn_id);
 }
 
+/*  A posted event is delivered on the next turn of the loop.  */
+function next_turn()
+{
+    return new Promise((resolve) => {
+        setTimeout(resolve, 0);
+    });
+}
+
 function errors()
 {
     return logged.filter((l) => l.level === "error").map((l) => l.msg);
@@ -263,16 +273,49 @@ describe("the status column", () => {
         expect(es_status.headerFilterFunc("conectado", undefined, row("c2"))).toBe(false);
     });
 
-    test("a link going up or down repaints its row, and asks the filter again when it filters", () => {
+    test("a link going up or down repaints its row, and asks the filter again when it filters", async () => {
         const links = gobj_find_service("treedb_links", true);
         gobj_send_event(view, "EV_ON_OPEN", {conn_id: "c2"}, links);
+        await next_turn();
         expect(table().filter_refreshes).toBe(0);
         expect(table().reformatted).toEqual(["c2"]);
 
         table().header_filters._status = "conn";
         gobj_send_event(view, "EV_ON_CLOSE", {conn_id: "c2"}, links);
-        expect(table().filter_refreshes).toBe(1);
         expect(table().reformatted).toEqual(["c2", "c2"]);
+        await next_turn();
+        expect(table().filter_refreshes).toBe(1);
+        expect(errors()).toEqual([]);
+    });
+
+    /*  N link events in one turn (a backend that goes down closes every
+     *  link at once) cost ONE pass of the filter, not N: each pass asks
+     *  the status of every row. Up to gui_treedb 1.5.2 it was N.  */
+    test("a burst of link events asks the filter once", async () => {
+        const links = gobj_find_service("treedb_links", true);
+        table().header_filters._status = "conn";
+        for(let i = 0; i < 5; i++) {
+            gobj_send_event(view, "EV_ON_CLOSE", {conn_id: "c1"}, links);
+            gobj_send_event(view, "EV_ON_OPEN", {conn_id: "c2"}, links);
+        }
+        expect(table().reformats).toBe(10);
+        await next_turn();
+        expect(table().filter_refreshes).toBe(1);
+
+        /*  A later burst is a later pass.  */
+        gobj_send_event(view, "EV_ON_CLOSE", {conn_id: "c2"}, links);
+        await next_turn();
+        expect(table().filter_refreshes).toBe(2);
+        expect(errors()).toEqual([]);
+    });
+
+    test("a pass asked for while the filter is cleared does nothing", async () => {
+        const links = gobj_find_service("treedb_links", true);
+        table().header_filters._status = "conn";
+        gobj_send_event(view, "EV_ON_CLOSE", {conn_id: "c1"}, links);
+        table().header_filters._status = "";
+        await next_turn();
+        expect(table().filter_refreshes).toBe(0);
         expect(errors()).toEqual([]);
     });
 });
