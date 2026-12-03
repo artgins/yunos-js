@@ -20,6 +20,7 @@
  ***********************************************************************/
 import {describe, test, expect, beforeAll, beforeEach, vi} from "vitest";
 import {install_dom_double} from "../test/dom_double.js";
+import {NODE_STACKS, with_node_stack} from "../test/node_stacks.js";
 
 install_dom_double();
 
@@ -229,6 +230,38 @@ describe("an answer the console did not ask for", () => {
             }
         }, link);
         expect(con.priv.json_view).toBeTruthy();
+    });
+});
+
+/*  An answer whose command_stack a node wrote in another shape: the
+ *  control center relays the agent's __md_iev__ as it is. Up to
+ *  gui_agent 1.5.9 every open console logged an ERROR for each one ("kw
+ *  must be list or dict", "path MUST BE a json str"), its own or not.  */
+describe("an answer whose stack a node wrote in another shape", () => {
+    let n_cons = 0;
+
+    test.each(NODE_STACKS)("another panel's is not painted, with no ERROR: $what", ({stack}) => {
+        const con = gobj_create(`con_stack_${++n_cons}`, "C_AGENT_CONSOLE", {node: NODE}, host);
+        gobj_start(con);
+        logged.length = 0;
+        gobj_send_event(con, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "", data: {a: 1},
+            __md_iev__: with_node_stack({}, stack)
+        }, link);
+        expect(con.priv.json_view).toBeFalsy();
+        expect(errors()).toEqual([]);
+    });
+
+    test.each(NODE_STACKS)("the answer to its own command is painted, with no ERROR: $what", ({stack}) => {
+        const con = gobj_create(`con_stack_${++n_cons}`, "C_AGENT_CONSOLE", {node: NODE}, host);
+        gobj_start(con);
+        logged.length = 0;
+        gobj_send_event(con, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "", data: {a: 1},
+            __md_iev__: with_node_stack({console_node: NODE, console_seq: String(con.priv.req_seq)}, stack)
+        }, link);
+        expect(con.priv.json_view).toBeTruthy();
+        expect(errors()).toEqual([]);
     });
 });
 

@@ -278,8 +278,6 @@ import {
     refresh_language,
     msg_iev_write_key,
     msg_iev_read_key,
-    msg_iev_get_stack,
-    kw_get_str,
 } from "@yuneta/gobj-js";
 
 import i18next, {t} from "i18next";
@@ -305,7 +303,7 @@ import {
     MONITOR_WINDOW_CHOICES,
     agent_config_may,
 } from "./c_agent_config.js";
-import {esc, fmt_value} from "./agent_helpers.js";
+import {esc, fmt_value, answered_command} from "./agent_helpers.js";
 import {
     SCENARIO_TEMPLATE,
     scenario_controls,
@@ -1957,8 +1955,7 @@ function answer_of(gobj, kw)
     let ack = false;
     let command = "";
     if(kind && gobj.priv.scenario && gobj.priv.scenario.place === "control_center") {
-        let stk = msg_iev_get_stack(gobj, kw, "command_stack", false);
-        command = kw_get_str(gobj, stk, "command", "", 0);
+        command = answered_command(kw);
         ack = (command === "command-agent" || command === "watch-scenario") &&
             agent_link_answer_is_cc_own(gobj_read_attr(gobj, "cc_link_svc"), kw, gobj);
     }

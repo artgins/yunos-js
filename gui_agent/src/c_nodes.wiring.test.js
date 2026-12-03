@@ -13,6 +13,7 @@
  ***********************************************************************/
 import {describe, test, expect, beforeAll, beforeEach, vi} from "vitest";
 import {install_dom_double} from "../test/dom_double.js";
+import {NODE_STACKS, with_node_stack} from "../test/node_stacks.js";
 
 install_dom_double();
 
@@ -372,6 +373,43 @@ describe("a list of nodes that a node gave", () => {
         expect(picker.priv.nodes.map((n) => n.host)).toEqual(["node-a", "node-b"]);
         expect(sent.filter((r) => r.command === "command-agent").map((r) => r.kw.agent_id))
             .toEqual(["node-a", "node-b"]);
+        gobj_stop(picker);
+    });
+});
+
+/*  An answer whose command_stack a node wrote in another shape: the
+ *  control center relays the agent's __md_iev__ as it is. Up to
+ *  gui_agent 1.5.9 each of these panels logged an ERROR for it ("kw
+ *  must be list or dict", "path MUST BE a json str").  */
+describe("an answer whose stack a node wrote in another shape", () => {
+    const BY_A = {id: "uuid-a", host: "node-a"};
+    const FORGED = ["UUID:uuid-x (yuneta_agent, 7.32.12) HOSTNAME:'x1'"];
+
+    function forged(panel, stack, md)
+    {
+        gobj_send_event(panel, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "", data: FORGED,
+            __md_iev__: with_node_stack(Object.assign({cc_answered_by: BY_A}, md || {}), stack)
+        }, link);
+    }
+
+    test.each(NODE_STACKS)("is not the list of the nodes, with no ERROR: $what", ({stack}) => {
+        logged.length = 0;
+        forged(view, stack);
+        expect(rows().map((n) => n.host)).toEqual(["node-a", "node-b"]);
+        expect(errors()).toEqual([]);
+    });
+
+    test.each(NODE_STACKS)("is not the tree of the picker, with no ERROR: $what", ({stack}) => {
+        const picker = gobj_create(`picker_${++n_views}`, "C_STATS_NODES", {workspace: "statistics"}, host);
+        gobj_start(picker);
+        logged.length = 0;
+        sent.length = 0;
+        forged(picker, stack);
+        forged(picker, stack, {console_purpose: "statnodes"});
+        expect(picker.priv.nodes).toEqual([]);
+        expect(sent.filter((r) => r.command === "command-agent")).toEqual([]);
+        expect(errors()).toEqual([]);
         gobj_stop(picker);
     });
 });

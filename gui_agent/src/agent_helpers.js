@@ -149,6 +149,33 @@ function parse_agent_line(s)
 
 
                     /***************************
+                     *      Answers
+                     ***************************/
+
+
+/***************************************************************
+ *  The command that an answer answers: the `command` of the top
+ *  frame of its `__md_iev__.command_stack`, "" when there is none.
+ *
+ *  Read by SHAPE, never with the strict kw readers. A node writes
+ *  that stack -- the control center relays the `__md_iev__` of an
+ *  agent as it is -- so it can be missing, a text, a number, or carry
+ *  a `command` that is not a text; a stream frame has none at all.
+ *  msg_iev_get_stack() hands such a value back as it is, and
+ *  kw_get_str() over it logs an ERROR ("kw must be list or dict",
+ *  "MUST BE a json str"), in every panel subscribed to the link and
+ *  for every frame.
+ ***************************************************************/
+function answered_command(kw)
+{
+    let md = (kw && typeof kw === "object") ? kw.__md_iev__ : null;
+    let stack = (md && typeof md === "object") ? md.command_stack : null;
+    let top = Array.isArray(stack) ? stack[0] : null;
+    return (top && typeof top === "object" && typeof top.command === "string") ? top.command : "";
+}
+
+
+                    /***************************
                      *      Rendering
                      ***************************/
 
@@ -668,6 +695,7 @@ export {
     node_id,
     node_row_key,
     parse_agent_line,
+    answered_command,
     esc,
     fmt_value,
     split_args,

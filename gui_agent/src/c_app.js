@@ -33,7 +33,7 @@ import {
     gobj_find_service, gobj_yuno,
     gobj_start, gobj_start_tree, gobj_stop, gobj_stop_tree, gobj_destroy, gobj_is_running,
     refresh_language,
-    msg_iev_get_stack, msg_iev_read_key, kw_get_str,
+    msg_iev_read_key,
 } from "@yuneta/gobj-js";
 
 import {t} from "i18next";
@@ -72,7 +72,7 @@ import {
     agent_config_may,
     stats_sel_parse,
 } from "./c_agent_config.js";
-import {viewer_shell_config} from "./agent_helpers.js";
+import {viewer_shell_config, answered_command} from "./agent_helpers.js";
 
 import {
     setup_dev,
@@ -1456,8 +1456,7 @@ function ac_link_answer(gobj, event, kw, src)
     if(msg_iev_read_key(kw, "console_purpose")) {
         return 0;
     }
-    let stk = msg_iev_get_stack(gobj, kw, "command_stack", false);
-    let command = kw_get_str(gobj, stk, "command", "", 0);
+    let command = answered_command(kw);
     if(command !== "my-permissions" && command !== "list-agents") {
         return 0;
     }

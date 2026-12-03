@@ -13,6 +13,7 @@
  ***********************************************************************/
 import {describe, test, expect, beforeAll, beforeEach, vi} from "vitest";
 import {install_dom_double, fake_event} from "../test/dom_double.js";
+import {NODE_STACKS, with_node_stack} from "../test/node_stacks.js";
 
 install_dom_double();
 
@@ -1320,6 +1321,27 @@ describe("an answer of a node, for a yuno of another node", () => {
 
         /*  node-a's answer ends the phase  */
         from_node(v, step_a, BY_A, {});
+        expect(v.mon.priv.control.running).toBe(false);
+        expect(v.mon.priv.control.ok).toBe(true);
+        expect(errors()).toEqual([]);
+    });
+
+    /*  The control center relays the agent's __md_iev__ as it is: up to
+     *  gui_agent 1.5.9 a stack of another shape logged an ERROR ("kw must
+     *  be list or dict", "path MUST BE a json str") in every live view.  */
+    test.each(NODE_STACKS)("its step answered with a stack of another shape, with no ERROR: $what",
+            ({stack}) => {
+        const v = live_view(TWO);
+        dispatched(v, "node-b", "uuid-b");
+        sent.length = 0;
+        gobj_send_event(v.mon, "EV_TEST_CONFIRMED", {control: "start"}, v.mon);
+        const step = find("command-agent").filter((r) => /set-clients/.test(r.kw.cmd2agent)).pop();
+        logged.length = 0;
+
+        gobj_send_event(v.cc, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "", data: null,
+            __md_iev__: with_node_stack(Object.assign({}, step.kw.__md_iev__, {cc_answered_by: BY_B}), stack)
+        }, v.transport);
         expect(v.mon.priv.control.running).toBe(false);
         expect(v.mon.priv.control.ok).toBe(true);
         expect(errors()).toEqual([]);

@@ -117,14 +117,13 @@ import {
     msg_iev_write_key,
     msg_iev_read_key,
     msg_iev_push_stack,
-    msg_iev_get_stack,
     kw_get_str,
     kw_get_bool,
     is_object,
     empty_string,
 } from "@yuneta/gobj-js";
 
-import {cmd2agent_service} from "./agent_helpers.js";
+import {cmd2agent_service, answered_command} from "./agent_helpers.js";
 import {
     agent_link_command,
     agent_link_is_connected,
@@ -541,11 +540,19 @@ function arm_deadline(gobj)
  *  Give the answer to the view that asked, with ITS command back on
  *  top of the command_stack: the view keys everything it does on that
  *  frame, and what arrives carries the frame of the routing hop.
+ *
+ *  The node writes that stack (the control center relays it as it
+ *  is). One that is not a list (a text, a number) is replaced by an
+ *  empty one: msg_iev_push_stack() pushes nothing onto it, and the
+ *  view would read the node's value as its own frame.
  ***************************************************************/
 function deliver(gobj, pend, kw)
 {
     if(!pend.view || gobj_is_destroying(pend.view)) {
         return;     /*  the tab was closed while the answer travelled  */
+    }
+    if(!Array.isArray(msg_iev_read_key(kw, "command_stack"))) {
+        msg_iev_write_key(kw, "command_stack", []);
     }
     msg_iev_push_stack(gobj, kw, "command_stack", {
         command: pend.command,
@@ -655,8 +662,7 @@ function ac_mt_command_answer(gobj, event, kw, src)
         return 0;
     }
     let seq = msg_iev_read_key(kw, "treedb_seq");
-    let stack = msg_iev_get_stack(gobj, kw, "command_stack", false);
-    let outer = kw_get_str(gobj, stack, "command", "", 0);
+    let outer = answered_command(kw);
     let pend = seq ? priv.pending[seq] : null;
     if(!pend && !(seq && priv.late[seq])) {
         return 0;   /*  another treedb tab's request  */

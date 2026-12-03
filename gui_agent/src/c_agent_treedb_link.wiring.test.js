@@ -12,6 +12,7 @@
  ***********************************************************************/
 import {describe, test, expect, beforeAll, beforeEach, afterEach, vi} from "vitest";
 import {install_dom_double} from "../test/dom_double.js";
+import {NODE_STACKS, with_node_stack} from "../test/node_stacks.js";
 
 install_dom_double();
 
@@ -451,6 +452,34 @@ describe("an answer stamped by another node", () => {
         stamped("uuid-1");
         expect(answers.length).toBe(1);
         expect(answers[0].data).toEqual([{id: "uuid-1"}]);
+        expect(errors()).toEqual([]);
+    });
+});
+
+
+/*  An answer whose command_stack the node wrote in another shape: the
+ *  control center relays the agent's __md_iev__ as it is. Up to
+ *  gui_agent 1.5.9 the adapter logged an ERROR for it ("kw must be list
+ *  or dict", "path MUST BE a json str"), and a stack that was a text or
+ *  a number reached the view as it was: msg_iev_push_stack() pushes
+ *  nothing onto it, and the view read the node's value as its own
+ *  frame.  */
+describe("an answer whose stack the node wrote in another shape", () => {
+    let n_adapters = 0;
+
+    test.each(NODE_STACKS)("reaches the view with its own frame on top, with no ERROR: $what",
+            ({stack}) => {
+        const a = adapter(`ns${++n_adapters}`);
+        gobj_command(a, "nodes", {topic_name: "users", __md_command__: {topic_name: "users"}}, view);
+        const req = sent[0];
+        gobj_send_event(a, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "", data: [{id: "x"}],
+            __md_iev__: with_node_stack(req.kw.__md_iev__, stack)
+        }, link);
+        expect(answers.length).toBe(1);
+        const frame = msg_iev_get_stack(view, answers[0], "command_stack", true);
+        expect(frame.command).toBe("nodes");
+        expect(frame.kw.topic_name).toBe("users");
         expect(errors()).toEqual([]);
     });
 });

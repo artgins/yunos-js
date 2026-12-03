@@ -96,6 +96,7 @@ import {
 } from "@yuneta/gobj-js";
 
 import {deploy_info} from "./conf/deploy.js";
+import {answered_command} from "./agent_helpers.js";
 
 
 /***************************************************************
@@ -367,7 +368,7 @@ function say_drop(gobj, st, kind, panel, kw, text)
     let by = {
         id:      stamped_node(kw) || "",
         host:    (stamp && typeof stamp.host === "string") ? stamp.host : "",
-        command: command_of(kw)
+        command: answered_command(kw)
     };
     log_warning(`${panel ? gobj_short_name(panel) : gobj_short_name(gobj)}: ${text(by)}: ` +
         `dropped (${d.n} since the last warning)`);
@@ -395,23 +396,10 @@ function learn_sent_to(gobj, kw)
             typeof d.id !== "string" || !d.id) {
         return;     /*  a control center before 7.33.0 says nothing  */
     }
-    if(DISPATCH_COMMANDS.indexOf(command_of(kw)) < 0) {
+    if(DISPATCH_COMMANDS.indexOf(answered_command(kw)) < 0) {
         return;
     }
     answered_by_state(gobj).sent_to.set(d.agent_id, d.id);
-}
-
-/***************************************************************
- *  The command on top of the stack of an answer, "" for none. Read
- *  by shape: a stream frame has no stack, and a node writes the
- *  stack of what it answers (a reader that requires a dict would log
- *  an ERROR for each one).
- ***************************************************************/
-function command_of(kw)
-{
-    let stk = msg_iev_read_key(kw, "command_stack");
-    let top = Array.isArray(stk) ? stk[0] : null;
-    return (top && typeof top === "object" && typeof top.command === "string") ? top.command : "";
 }
 
 /***************************************************************

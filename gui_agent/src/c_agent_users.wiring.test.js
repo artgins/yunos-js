@@ -12,6 +12,7 @@
  ***********************************************************************/
 import {describe, test, expect, beforeAll, beforeEach, vi} from "vitest";
 import {install_dom_double} from "../test/dom_double.js";
+import {NODE_STACKS, with_node_stack} from "../test/node_stacks.js";
 
 install_dom_double();
 
@@ -672,6 +673,26 @@ describe("an answer stamped by another node", () => {
 
         stamped("uuid-1");
         expect(commands().slice(before).map(inner)).toEqual(expect.arrayContaining(["users"]));
+        expect(errors()).toEqual([]);
+    });
+});
+
+/*  An answer whose command_stack the node wrote in another shape: the
+ *  control center relays the agent's __md_iev__ as it is. Up to
+ *  gui_agent 1.5.9 the tab logged an ERROR for it ("kw must be list or
+ *  dict", "path MUST BE a json str"). It is the yuno's answer, not a
+ *  dispatch ack: the read goes on.  */
+describe("an answer whose stack the node wrote in another shape", () => {
+    test.each(NODE_STACKS)("is the answer of its request, with no ERROR: $what", ({stack}) => {
+        const v = new_view();
+        const req = sent[0];
+        expect(inner(req)).toBe("services");
+        logged.length = 0;
+        gobj_send_event(v, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "", data: SERVICES,
+            __md_iev__: with_node_stack(req.kw.__md_iev__, stack)
+        }, link);
+        expect(sent.slice(1).map(inner)).toEqual(["users", "roles", "treedb-info"]);
         expect(errors()).toEqual([]);
     });
 });

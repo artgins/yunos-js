@@ -57,10 +57,8 @@ import {
     gobj_find_service,
     createElement2,
     refresh_language,
-    msg_iev_get_stack,
     msg_iev_write_key,
     msg_iev_read_key,
-    kw_get_str,
     log_warning,
 } from "@yuneta/gobj-js";
 
@@ -89,6 +87,7 @@ import {
     node_row_key,
     parse_agent_line,
     esc,
+    answered_command,
 } from "./agent_helpers.js";
 import {
     agent_config_get_selected_nodes,
@@ -1017,8 +1016,7 @@ function ac_mt_command_answer(gobj, event, kw, src)
         return 0;   /*  another panel's tagged fetch  */
     }
 
-    let stk = msg_iev_get_stack(gobj, kw, "command_stack", false);
-    let command = kw_get_str(gobj, stk, "command", "", 0);
+    let command = answered_command(kw);
     if(command !== "list-agents") {
         return 0;   /*  belongs to another panel  */
     }

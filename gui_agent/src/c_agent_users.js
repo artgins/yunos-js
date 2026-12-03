@@ -91,8 +91,6 @@ import {
     escapeHtml,
     msg_iev_write_key,
     msg_iev_read_key,
-    msg_iev_get_stack,
-    kw_get_str,
 } from "@yuneta/gobj-js";
 
 import i18next, {t} from "i18next";
@@ -120,7 +118,7 @@ import {
     agent_link_is_connected,
     agent_link_answer_is_of_node,
 } from "./c_agent_link.js";
-import {cmd2agent_service, esc, word_start_filter} from "./agent_helpers.js";
+import {cmd2agent_service, esc, word_start_filter, answered_command} from "./agent_helpers.js";
 import {
     AUTHZ_TREEDB,
     authz_service_of,
@@ -1438,8 +1436,7 @@ function ac_mt_command_answer(gobj, event, kw, src)
             gobj_read_str_attr(gobj, "node"), gobj)) {
         return 0;
     }
-    let stack = msg_iev_get_stack(gobj, kw, "command_stack", false);
-    let outer = kw_get_str(gobj, stack, "command", "", 0);
+    let outer = answered_command(kw);
     let failed = typeof kw.result === "number" && kw.result < 0;
     if(outer === "command-agent" && !failed) {
         return 0;

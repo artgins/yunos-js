@@ -18,6 +18,7 @@
  ***********************************************************************/
 import {describe, test, expect, beforeAll, beforeEach, afterEach, vi} from "vitest";
 import {install_dom_double} from "../test/dom_double.js";
+import {NODE_STACKS, with_node_stack} from "../test/node_stacks.js";
 
 install_dom_double();
 
@@ -1343,6 +1344,46 @@ describe("an answer stamped by another node", () => {
         }
         for(const req of take(is("saved-schema"))) {
             stamped(req, "uuid-1", []);
+        }
+        expect(gobj_current_state(tab)).toBe("ST_READY");
+        expect(errors()).toEqual([]);
+    });
+});
+
+
+/*  Answers whose command_stack the node wrote in another shape: the
+ *  control center relays the agent's __md_iev__ as it is. Up to
+ *  gui_agent 1.5.9 the tab logged an ERROR for each one ("kw must be
+ *  list or dict", "path MUST BE a json str"). Each is the yuno's
+ *  answer, not a dispatch ack: the discovery goes on.  */
+describe("answers whose stack the node wrote in another shape", () => {
+    let n_tabs = 0;
+
+    test.each(NODE_STACKS)("the discovery ends in ST_READY, with no ERROR: $what", ({stack}) => {
+        const name = `node_stack_${++n_tabs}`;
+        const tab = gobj_create(name, "C_AGENT_TREEDB", {
+            node: NODE, yuno_id: YUNO, yuno_label: "role^yuno",
+            base_route: `/schemas/${name}`, link_svc: link
+        }, host);
+        gobj_start(tab);
+        logged.length = 0;
+
+        function answer_with_stack(request, data)
+        {
+            gobj_send_event(tab, "EV_MT_COMMAND_ANSWER", {
+                result: 0, comment: "", data: data,
+                __md_iev__: with_node_stack(request.kw.__md_iev__, stack)
+            }, link);
+        }
+
+        const [services] = take(is("services"));
+        expect(services).toBeTruthy();
+        answer_with_stack(services, SERVICES);
+        for(const probe of take(is("treedb-info"))) {
+            answer_with_stack(probe, {master: true});
+        }
+        for(const req of take(is("saved-schema"))) {
+            answer_with_stack(req, []);
         }
         expect(gobj_current_state(tab)).toBe("ST_READY");
         expect(errors()).toEqual([]);

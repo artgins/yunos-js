@@ -111,8 +111,6 @@ import {
     empty_string,
     msg_iev_write_key,
     msg_iev_read_key,
-    msg_iev_get_stack,
-    kw_get_str,
 } from "@yuneta/gobj-js";
 
 import {t} from "i18next";
@@ -124,7 +122,7 @@ import {
     yui_shell_show_info,
 } from "@yuneta/gobj-ui/src/shell_modals.js";
 
-import {is_agent_yuno, cmd2agent_service, SYSTEM_TREEDB} from "./agent_helpers.js";
+import {is_agent_yuno, cmd2agent_service, SYSTEM_TREEDB, answered_command} from "./agent_helpers.js";
 import {owner_apply_outcome, apply_outcome} from "./apply_outcome.js";
 import {drafts_of_saved_answer} from "@yuneta/gobj-ui/src/host_drafts.js";
 import {
@@ -2099,8 +2097,7 @@ function ac_mt_command_answer(gobj, event, kw, src)
     }
 
     if(purpose === SAVE_PURPOSE || purpose === SAVED_PURPOSE) {
-        let stack_s = msg_iev_get_stack(gobj, kw, "command_stack", false);
-        let outer_s = kw_get_str(gobj, stack_s, "command", "", 0);
+        let outer_s = answered_command(kw);
         let failed_s = (typeof kw.result === "number" && kw.result < 0);
         if(outer_s === "command-agent" && !failed_s) {
             return 0;   /*  dispatch ack: the real answer is still coming  */
@@ -2112,8 +2109,7 @@ function ac_mt_command_answer(gobj, event, kw, src)
     }
 
     if(purpose === DIFF_PURPOSE) {
-        let stack_d = msg_iev_get_stack(gobj, kw, "command_stack", false);
-        let outer_d = kw_get_str(gobj, stack_d, "command", "", 0);
+        let outer_d = answered_command(kw);
         let failed_d = (typeof kw.result === "number" && kw.result < 0);
         if(outer_d === "command-agent" && !failed_d) {
             return 0;   /*  dispatch ack: the real answer is still coming  */
@@ -2122,8 +2118,7 @@ function ac_mt_command_answer(gobj, event, kw, src)
     }
 
     if(purpose === MASTER_PURPOSE) {
-        let stack_m = msg_iev_get_stack(gobj, kw, "command_stack", false);
-        let outer_m = kw_get_str(gobj, stack_m, "command", "", 0);
+        let outer_m = answered_command(kw);
         let failed_m = (typeof kw.result === "number" && kw.result < 0);
         if(outer_m === "command-agent" && !failed_m) {
             return 0;   /*  dispatch ack: the real answer is still coming  */
@@ -2134,8 +2129,7 @@ function ac_mt_command_answer(gobj, event, kw, src)
         return master_answered(gobj, name, master);
     }
 
-    let stack = msg_iev_get_stack(gobj, kw, "command_stack", false);
-    let outer = kw_get_str(gobj, stack, "command", "", 0);
+    let outer = answered_command(kw);
     let failed = (typeof kw.result === "number" && kw.result < 0);
 
     if(outer === "command-agent" && !failed) {
@@ -2577,8 +2571,7 @@ function ac_apply_confirmed_not_ready(gobj, event, kw, src)
  ***************************************************************/
 function late_apply_answer(gobj, kw, where)
 {
-    let stack = msg_iev_get_stack(gobj, kw, "command_stack", false);
-    let outer = kw_get_str(gobj, stack, "command", "", 0);
+    let outer = answered_command(kw);
     let failed = (typeof kw.result === "number" && kw.result < 0);
     let step = msg_iev_read_key(kw, "apply_step") || "";
     let owner = msg_iev_read_key(kw, "console_owner") || "";
@@ -2601,8 +2594,7 @@ function late_apply_answer(gobj, kw, where)
 function answer_during_apply(gobj, kw)
 {
     let purpose = msg_iev_read_key(kw, "console_purpose");
-    let stack = msg_iev_get_stack(gobj, kw, "command_stack", false);
-    let outer = kw_get_str(gobj, stack, "command", "", 0);
+    let outer = answered_command(kw);
     let failed = (typeof kw.result === "number" && kw.result < 0);
 
     if(![PURPOSE, MASTER_PURPOSE, DIFF_PURPOSE, SAVE_PURPOSE, SAVED_PURPOSE].includes(purpose)) {
@@ -2741,8 +2733,7 @@ function ac_apply_answer(gobj, event, kw, src)
         return late_apply_answer(gobj, kw, `after its step, in ${state}`);
     }
 
-    let stack = msg_iev_get_stack(gobj, kw, "command_stack", false);
-    let outer = kw_get_str(gobj, stack, "command", "", 0);
+    let outer = answered_command(kw);
     let failed = (typeof kw.result === "number" && kw.result < 0);
 
     if(outer === "command-agent" && !failed) {

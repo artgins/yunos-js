@@ -25,6 +25,7 @@ import {
     version_cmp,
     node_id,
     parse_agent_line,
+    answered_command,
     esc,
     fmt_value,
     split_args,
@@ -123,6 +124,31 @@ describe("parse_agent_line", () => {
     });
 });
 
+
+describe("answered_command", () => {
+    const with_stack = (stack) => ({result: 0, __md_iev__: {command_stack: stack}});
+
+    test("the command of the top frame of the stack", () => {
+        expect(answered_command(with_stack([{command: "list-agents", kw: {}},
+                                            {command: "command-agent", kw: {}}])))
+            .toBe("list-agents");
+    });
+
+    /*  A node writes the stack that the control center relays: every
+     *  shape of it reads as no command, with no throw.  */
+    test("a stack of any other shape is no command", () => {
+        expect(answered_command({result: 0})).toBe("");
+        expect(answered_command({result: 0, __md_iev__: "text"})).toBe("");
+        expect(answered_command({result: 0, __md_iev__: {}})).toBe("");
+        for(const stack of [null, "command-agent", 7, true, {command: "list-agents"},
+                            [], [null], ["list-agents"], [{}], [{command: 7}],
+                            [{command: {}}], [{command: null}]]) {
+            expect(answered_command(with_stack(stack))).toBe("");
+        }
+        expect(answered_command(null)).toBe("");
+        expect(answered_command(undefined)).toBe("");
+    });
+});
 
 describe("node_id", () => {
     test("prefers the host", () => {

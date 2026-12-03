@@ -57,10 +57,8 @@ import {
     gobj_find_service,
     createElement2,
     refresh_language,
-    msg_iev_get_stack,
     msg_iev_write_key,
     msg_iev_read_key,
-    kw_get_str,
     kw_get_local_storage_value,
     kw_set_local_storage_value,
 } from "@yuneta/gobj-js";
@@ -77,6 +75,7 @@ import {
     agent_link_is_connected,
     agent_link_answer_is_of_node,
 } from "./c_agent_link.js";
+import {answered_command} from "./agent_helpers.js";
 import {agent_config_remove_selected_node} from "./c_agent_config.js";
 import {current_theme} from "./theme.js";
 import {install_touch_scroll} from "./tty_touch_scroll.js";
@@ -1280,8 +1279,7 @@ function ac_mt_command_answer(gobj, event, kw, src)
         return 0;
     }
     if(typeof kw.result === "number" && kw.result < 0) {
-        let stk = msg_iev_get_stack(gobj, kw, "command_stack", false);
-        let command = kw_get_str(gobj, stk, "command", "", 0);
+        let command = answered_command(kw);
 
         /*  A failed write-tty is TRANSIENT (per-keystroke): keep
          *  console_name so a later Reconnect/close still issues
