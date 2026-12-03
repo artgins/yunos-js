@@ -438,6 +438,28 @@ function build_dom(gobj)
 function make_columns(gobj)
 {
 
+    /*  A value of the row that does something when pressed: a <button>,
+     *  so Tab reaches it and Enter and Space press it, and its click is
+     *  the click of the cell (`cellClick`, which sends the event). Up
+     *  to gui_agent 1.5.9 it was a <span> with a title only: no name for
+     *  a reader, and no keyboard.
+     *
+     *  The title is the action, with its key. The name is the value AND
+     *  the action ("node-a, Open this node ..."): a name of the action
+     *  alone would hide the value from a reader. So the name carries no
+     *  `data-i18n-aria-label`: refresh_language() would put the bare
+     *  action in its place. It changes language because the language
+     *  action draws the columns again (`setColumns(make_columns())`),
+     *  which runs this again. Each caller translates its action with
+     *  the key written out (`t("open by host")`), so validate-locales
+     *  sees the key.  */
+    function opener_button(cls, action_key, action, value)
+    {
+        return `<button type="button" class="${cls}" ` +
+               `title="${esc(action)}" data-i18n-title="${esc(action_key)}" ` +
+               `aria-label="${esc(value)}, ${esc(action)}">${esc(value)}</button>`;
+    }
+
     /*  host: link-coloured because it OPENS the node -- by hostname --,
      *  and bold when the node is open by it.  */
     function host_formatter(cell)
@@ -448,8 +470,8 @@ function make_columns(gobj)
             return "";      /*  nothing to address it by: no link to offer  */
         }
         let bold = (selected_key(gobj, n) === host)? " has-text-weight-bold": "";
-        return `<span class="NODES_HOST NODES_OPENER has-text-link${bold}" ` +
-               `title="${esc(t("open by host"))}">${esc(host)}</span>`;
+        return opener_button(`NODES_HOST NODES_OPENER has-text-link${bold}`,
+            "open by host", t("open by host"), host);
     }
 
     /*  uuid: monospace, link-coloured because it OPENS the node too --
@@ -462,16 +484,21 @@ function make_columns(gobj)
             return "";
         }
         let bold = (selected_key(gobj, n) === uuid)? " has-text-weight-bold": "";
-        return `<span class="NODES_UUID NODES_OPENER has-text-link is-family-monospace is-size-7${bold}" ` +
-               `title="${esc(t("open by uuid"))}">${esc(uuid)}</span>`;
+        return opener_button(
+            `NODES_UUID NODES_OPENER has-text-link is-family-monospace is-size-7${bold}`,
+            "open by uuid", t("open by uuid"), uuid);
     }
 
     /*  role, version: plain text, and a click shows the record of the
      *  node.  */
     function record_formatter(cell)
     {
-        return `<span class="NODES_RECORD_OPENER" ` +
-               `title="${esc(t("show node record"))}">${esc(cell.getValue())}</span>`;
+        let value = cell.getValue();
+        if(value === undefined || value === null || value === "") {
+            return "";
+        }
+        return opener_button("NODES_RECORD_OPENER",
+            "show node record", t("show node record"), value);
     }
 
     function host_click(e, cell)

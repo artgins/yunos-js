@@ -128,7 +128,10 @@ function card(id, name, version, extra)
     }, extra || {});
 }
 
-beforeAll(() => {
+beforeAll(async () => {
+    /*  No resources: t() answers each key, which is what is asserted.  */
+    const i18next = (await import("i18next")).default;
+    await i18next.init({lng: "en", resources: {}});
     gobj_start_up(null, null, null, null, null, null, null);
     set_log_callback((level, msg) => {
         logged.push({level: String(level), msg: String(msg)});
@@ -219,6 +222,46 @@ describe("the table of the nodes", () => {
             const html = column(field).formatter(fake_cell(n, field));
             expect(html).toContain("NODES_RECORD_OPENER");
             expect(html).not.toContain("has-text-link");
+        }
+    });
+
+    test("each opener is a button: a tab stop, its action as title, its value and action as name", () => {
+        /*  A <button> is reached by Tab and pressed by Enter and Space,
+         *  and its click is the click of the cell (cellClick, the FSM).
+         *  The name keeps the VALUE: a name that said only the action
+         *  would hide the host, the uuid, the role or the version from a
+         *  reader. So the name has no data-i18n key (refresh_language()
+         *  would put the bare action in its place); it changes language
+         *  because the language action draws the columns again.  */
+        const n = rows()[0];
+        const openers = [
+            ["host",    "open by host",     "NODES_HOST NODES_OPENER"],
+            ["uuid",    "open by uuid",     "NODES_UUID NODES_OPENER"],
+            ["role",    "show node record", "NODES_RECORD_OPENER"],
+            ["version", "show node record", "NODES_RECORD_OPENER"],
+        ];
+        for(const [field, key, cls] of openers) {
+            const html = column(field).formatter(fake_cell(n, field));
+            expect(html).toMatch(new RegExp(`^<button type="button" class="${cls}[ "]`));
+            expect(html).toContain(` title="${key}" data-i18n-title="${key}"`);
+            expect(html).toContain(` aria-label="${n[field]}, ${key}"`);
+            expect(html).not.toContain("data-i18n-aria-label");
+            expect(html).toMatch(new RegExp(`>${n[field].replace(/\./g, "\\.")}</button>$`));
+        }
+    });
+
+    test("a value that comes from the agent is escaped, in the text and in the name", () => {
+        const n = Object.assign({}, rows()[0], {role: "<b>x\"y</b>"});
+        const html = column("role").formatter(fake_cell(n, "role"));
+        expect(html).not.toContain("<b>");
+        expect(html).toContain("aria-label=\"&lt;b&gt;x&quot;y&lt;/b&gt;, show node record\"");
+        expect(html).toContain(">&lt;b&gt;x&quot;y&lt;/b&gt;</button>");
+    });
+
+    test("an empty value draws no button", () => {
+        const n = Object.assign({}, rows()[0], {role: "", host: "", uuid: ""});
+        for(const field of ["host", "uuid", "role"]) {
+            expect(column(field).formatter(fake_cell(n, field))).toBe("");
         }
     });
 

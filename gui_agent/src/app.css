@@ -208,6 +208,24 @@
 }
 
 /*
+ *  The four are <button>s, for the keyboard and for a reader, and they
+ *  must look like the text of the cell: no box of the browser. The
+ *  Bulma helpers of the formatter (has-text-link, is-size-7,
+ *  is-family-monospace, has-text-weight-bold) carry !important and
+ *  win over `inherit`. The focus ring of the browser stays.
+ */
+.NODES_TABLE button.NODES_OPENER,
+.NODES_TABLE button.NODES_RECORD_OPENER {
+    background: none;
+    border: none;
+    margin: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    text-align: inherit;
+}
+
+/*
  *  Monitor workspace (C_AGENT_MONITOR). The graph is a canvas of
  *  absolutely placed cards over an SVG of edges; it scrolls inside its
  *  own box, so a wide scenario never makes the page scroll sideways.
