@@ -207,6 +207,18 @@ the **gobj-ui V2 declarative shell** (`C_YUI_SHELL`/`C_YUI_NAV`).
 - **View adapter:** `C_TREEDB_VIEW` hosts the gobj-ui `C_YUI_TREEDB_TOPICS` /
   `C_YUI_TREEDB_GRAPH` as a **named service** (so `C_IEVENT_CLI` can route their
   command answers back) and resolves the live transport by `conn_id`.
+- **A view takes what the backend says from its own connection only.**
+  `C_IEVENT_CLI` gives a frame to the service that the frame names, whatever
+  connection it came by, and the backend writes that name. So with two
+  connections, backend B reached the views of backend A by their names. Each
+  view (`C_TRANGER_VIEW` here, the treedb views in gobj-ui) takes
+  `EV_MT_COMMAND_ANSWER`, `EV_TRANGER_RECORD_ADDED` and the `EV_TREEDB_NODE_*`
+  events only when their `src` is its `gobj_remote_yuno`, the `C_IEVENT_CLI` of
+  its connection. It drops the others with a WARNING, one a minute for each
+  view, with the count of the drops:
+  `C_TRANGER_VIEW^tranger_view_a: EV_MT_COMMAND_ANSWER from 'C_IEVENT_CLI^backend_b', which is not the transport of this view: dropped (1 since the last warning)`.
+  `src/tranger_view_frame_source.wiring.test.js` holds it for `C_TRANGER_VIEW`.
+  The treedb views do it from the gobj-ui release that follows 7.32.17.
 - **Graphs and tables follow other operators' links** (`EV_TREEDB_NODE_LINKED`
   / `EV_TREEDB_NODE_UNLINKED`): the graph moves the edge, the topic table
   re-reads the parent's row (gobj-ui 7.25.26+). The backend publishes them when

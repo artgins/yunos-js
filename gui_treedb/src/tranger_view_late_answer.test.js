@@ -23,6 +23,11 @@ vi.mock("@yuneta/gobj-js", async (importOriginal) => {
         ...real,
         gobj_short_name: () => "C_TRANGER_VIEW^test",
         msg_iev_get_stack: (gobj, kw) => kw.__command__,
+        /*  The transport of the view made here: the `src` that the
+         *  answers are given with (the view takes what its transport
+         *  says only).  */
+        gobj_read_pointer_attr: (gobj, name) => (name === "gobj_remote_yuno") ?
+            gobj.transport : real.gobj_read_pointer_attr(gobj, name),
         log_error: (msg) => {
             logged.error.push(msg);
         },
@@ -61,11 +66,12 @@ describe("a late answer of a slow backend", () => {
     ];
     for(const [command, kw_command] of cases) {
         test(`${command} for a request already settled is a WARNING`, () => {
-            const gobj = {priv: {pending: {}, cur_topic: "t"}};
+            const transport = {name: "the transport"};
+            const gobj = {priv: {pending: {}, cur_topic: "t"}, transport: transport};
             answer_action()(gobj, "EV_MT_COMMAND_ANSWER", {
                 result: 0, comment: "", data: [],
                 __command__: {command: command, kw: kw_command},
-            }, gobj);
+            }, transport);
             expect(logged.error).toEqual([]);
             expect(logged.warning.length).toBe(1);
             expect(logged.warning[0]).toContain(kw_command.req_id);

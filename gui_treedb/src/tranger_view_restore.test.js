@@ -28,6 +28,11 @@ vi.mock("@yuneta/gobj-js", async (importOriginal) => {
         ...real,
         gobj_short_name: () => "C_TRANGER_VIEW^test",
         msg_iev_get_stack: (gobj, kw) => kw.__command__,
+        /*  The transport of the view made here: the `src` that the
+         *  answers are given with (the view takes what its transport
+         *  says only).  */
+        gobj_read_pointer_attr: (gobj, name) => (name === "gobj_remote_yuno") ?
+            gobj.transport : real.gobj_read_pointer_attr(gobj, name),
         gobj_send_event: (gobj, event, kw) => {
             sent.push({event: event, kw: kw});
             return 0;
@@ -58,9 +63,13 @@ function answer_action()
     return null;
 }
 
+/*  What the answers come from: the transport of every view made here.  */
+const TRANSPORT = {name: "the transport"};
+
 function view(wanted)
 {
-    return {priv: {pending: {}, cur_topic: "t", key_spans: {}, wanted_views: wanted}};
+    return {priv: {pending: {}, cur_topic: "t", key_spans: {}, wanted_views: wanted},
+            transport: TRANSPORT};
 }
 
 function restore_answer(gobj, data, topic, failed, purpose)
@@ -73,7 +82,7 @@ function restore_answer(gobj, data, topic, failed, purpose)
             command: "list-keys",
             kw: {topic_name: topic || "t", purpose: purpose || "restore"}
         },
-    }, gobj);
+    }, TRANSPORT);
 }
 
 beforeEach(() => {

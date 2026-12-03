@@ -194,6 +194,10 @@ const PAGE_TIMEOUT_MS = 20000;
  *  label — feedback, not a mode.  */
 const COPY_FEEDBACK_MS = 1500;
 
+/*  One WARNING per window for the frames that came by another transport
+ *  (sent_by_transport()), with the count of the drops.  */
+const FOREIGN_DROPS_WINDOW_MS = 60 * 1000;
+
 /*  Rows kept in a Live card's rolling buffer (newest on top): the user's
  *  setting (C_TREEDB_CONFIG `live_max`, Settings), read when the card is
  *  created and frozen in the card — changing the setting must not resize a
@@ -500,6 +504,8 @@ let PRIVATE_DATA = {
     copy_fb:     null,   /*  feedback being shown: {$btn, label} to restore  */
     copy_timer:  null,   /*  its reset timer (cleared if another copy lands)  */
     $empty:      null,   /*  empty-dashboard hint  */
+    foreign_drops: 0,    /*  frames of another transport since the last warning  */
+    foreign_warned_at: -Infinity,  /*  performance.now() of that warning  */
 };
 
 let __gclass__ = null;
@@ -870,6 +876,39 @@ function close_view_modals(gobj)
             entry.modal.close();
         }
     }
+}
+
+/***************************************************************
+ *  True when `src` is this view's transport (`gobj_remote_yuno`), so
+ *  what it brings (an answer, a record) is its backend's.
+ *
+ *  The view is a NAMED SERVICE with its answer and its record event
+ *  public, and C_IEVENT_CLI hands a frame to the service that the frame
+ *  names, whatever transport it came by. With two connections, one
+ *  backend reached the view of the other by its name: its topics, its
+ *  keys and its pages painted there, and a delete went to the other
+ *  backend with a key that this one chose. A C_IEVENT_CLI is the source
+ *  of every frame it delivers, so any other source is dropped, with a
+ *  WARNING once a minute and the count of the drops.
+ ***************************************************************/
+function sent_by_transport(gobj, event, src)
+{
+    let priv = gobj.priv;
+    let transport = gobj_read_pointer_attr(gobj, "gobj_remote_yuno");
+    if(transport && src === transport) {
+        return true;
+    }
+    priv.foreign_drops++;
+    let now = performance.now();
+    if(now - priv.foreign_warned_at < FOREIGN_DROPS_WINDOW_MS) {
+        return false;
+    }
+    let sender = is_gobj(src)? gobj_short_name(src) : "no gobj";
+    log_warning(`${gobj_short_name(gobj)}: ${event} from '${sender}', which is not ` +
+        `the transport of this view: dropped (${priv.foreign_drops} since the last warning)`);
+    priv.foreign_warned_at = now;
+    priv.foreign_drops = 0;
+    return false;
 }
 
 /***************************************************************
@@ -3753,6 +3792,10 @@ function show_record_dialog(gobj, record, key)
  ************************************************************/
 function ac_mt_command_answer(gobj, event, kw, src)
 {
+    if(!sent_by_transport(gobj, event, src)) {
+        return -1;      // Warning already logged, once a minute
+    }
+
     let priv = gobj.priv;
 
     let result = kw ? kw.result : -1;
@@ -5102,6 +5145,10 @@ function retranslate_table(gobj, card)
  ************************************************************/
 function ac_tranger_record_added(gobj, event, kw, src)
 {
+    if(!sent_by_transport(gobj, event, src)) {
+        return -1;      // Warning already logged, once a minute
+    }
+
     let priv = gobj.priv;
     let topic = (kw && kw.topic_name) || "";
     let key = (kw && kw.key) || "";
