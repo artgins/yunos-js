@@ -3169,7 +3169,8 @@ function ac_mt_stats_answer(gobj, event, kw, src)
     if(kind === "reset") {
         let failed = typeof kw.result === "number" && kw.result < 0;
         return control_answered(gobj, kw, failed,
-            [{yuno: id, result: kw.result, comment: kw.comment}]);
+            [{yuno: id, result: kw.result, comment: kw.comment}],
+            {node: a.node, key: a.key});
     }
     if(!answer_is_current(gobj, a)) {
         return 0;   /*  asked for the scenario shown before  */

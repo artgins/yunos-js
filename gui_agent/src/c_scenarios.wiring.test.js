@@ -1326,6 +1326,63 @@ describe("an answer of a node, for a yuno of another node", () => {
         expect(errors()).toEqual([]);
     });
 
+    /*  The stats answer of `req` that the node of the stamp `by` gives,
+     *  with the keys `md` over those of the request  */
+    function stats_from_node(v, req, by, md)
+    {
+        gobj_send_event(v.cc, "EV_MT_STATS_ANSWER", {
+            result: 0, comment: "", data: {},
+            __md_iev__: Object.assign({}, req.kw.__md_iev__, {
+                command_stack: [{command: "stats-yuno", kw: {}}],
+                cc_answered_by: by
+            }, md || {})
+        }, v.transport);
+    }
+
+    /*  A reset is answered once too, and only by its own node and yuno.
+     *  It answers with an EV_MT_STATS_ANSWER, which did not go through
+     *  the steps waited for: a node that answered its reset twice, or
+     *  with the key of a yuno of another node, ended the phase, and the
+     *  start went out before the other node had zeroed its counters.  */
+    test("a reset answers its own yuno once, not the reset of the other node", () => {
+        const v = live_view(TWO);
+        dispatched(v, "node-a", "uuid-a");
+        dispatched(v, "node-b", "uuid-b");
+        sent.length = 0;
+        gobj_send_event(v.mon, "EV_TEST_CONFIRMED", {control: "restart"}, v.mon);
+        const resets = find("command-agent").filter((r) => /stats=__reset__/.test(r.kw.cmd2agent));
+        expect(resets.map((r) => r.kw.agent_id)).toEqual(["node-a", "node-b"]);
+        const [reset_a, reset_b] = resets;
+        expect(v.mon.priv.control.phase).toBe("reset");
+        expect(v.mon.priv.control.pending).toBe(2);
+        const starts = () => find("command-agent").filter((r) => /set-clients/.test(r.kw.cmd2agent));
+        logged.length = 0;
+
+        /*  node-b answers its reset, and then the same answer again  */
+        stats_from_node(v, reset_b, BY_B);
+        expect(v.mon.priv.control.pending).toBe(1);
+        stats_from_node(v, reset_b, BY_B);
+        expect(v.mon.priv.control.phase).toBe("reset");
+        expect(v.mon.priv.control.pending).toBe(1);
+        expect(starts()).toEqual([]);
+        expect(warnings().filter((w) => /an answer of 'node-b' for 'gb' not awaited/.test(w)).length)
+            .toBe(1);
+
+        /*  node-a, naming itself, with the key of node-b's yuno  */
+        stats_from_node(v, reset_a, BY_A, {monitor_yuno: "gb"});
+        expect(v.mon.priv.control.phase).toBe("reset");
+        expect(v.mon.priv.control.pending).toBe(1);
+        expect(starts()).toEqual([]);
+        expect(warnings().filter((w) => /an answer of 'node-a' for 'gb' not awaited/.test(w)).length)
+            .toBe(1);
+
+        /*  node-a's own answer ends the phase: the start goes out  */
+        stats_from_node(v, reset_a, BY_A);
+        expect(v.mon.priv.control.phase).toBe("start");
+        expect(starts().map((r) => r.kw.agent_id)).toEqual(["node-b"]);
+        expect(errors()).toEqual([]);
+    });
+
     /*  The control center relays the agent's __md_iev__ as it is: up to
      *  gui_agent 1.5.9 a stack of another shape logged an ERROR ("kw must
      *  be list or dict", "path MUST BE a json str") in every live view.  */

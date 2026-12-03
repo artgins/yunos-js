@@ -573,7 +573,9 @@ can stop AND start: stop, every yuno of the scenario asked to zero its
 counters (`stats-yuno stats=__reset__`), the history cleared, start — in
 PHASES since 0.29.3, each sent only when every answer of the one before has
 come (a reset that lands after the start would zero the new run's first
-figures). A reset that fails (a yuno that does not run) does not stop the
+figures). A step or a reset counts once, and only from the node and the yuno
+that it was sent to: a second answer, or an answer with the key of a yuno of
+another node, is dropped with a WARNING. A reset that fails (a yuno that does not run) does not stop the
 restart; anything else that fails ends it there. One control at a time: the
 buttons are off while one runs, every request carries the control's number,
 and an answer of another one is dropped. A control run from here that is not
