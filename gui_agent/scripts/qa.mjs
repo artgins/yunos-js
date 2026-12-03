@@ -269,6 +269,25 @@ function get_credentials() {
     return {user, pass};
 }
 
+/*
+ *  The browser's own user agent, with the mark "Playwright" at the end.
+ *  The daily report of a node (webstats) counts a user agent with that
+ *  mark as a program, not as a visitor: a headless Firefox sends the user
+ *  agent of a Firefox, and every QA run was a visitor of the plane. The
+ *  string of the browser stays whole, so the app sees the browser it runs
+ *  in.
+ */
+async function marked_user_agent(browser) {
+    const probe = await browser.newContext();
+    try {
+        const page = await probe.newPage();
+        const ua = await page.evaluate(() => navigator.userAgent);
+        return `${ua} Playwright`;
+    } finally {
+        await probe.close();
+    }
+}
+
 
                     /***************************
                      *      Checks
@@ -1315,7 +1334,10 @@ async function main() {
     mkdirSync(out_dir, {recursive: true});
 
     const browser = await engine.launch();
-    const context = await browser.newContext({viewport: args.viewport});
+    const context = await browser.newContext({
+        viewport: args.viewport,
+        userAgent: await marked_user_agent(browser),
+    });
     if(args.dist) {
         /*  The plane's files from the local build: what a deploy (an
          *  rsync of dist/) would serve. Anything else -- the BFF, the

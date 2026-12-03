@@ -74,6 +74,23 @@ function read_creds_file() {
     return out;
 }
 
+/*
+ *  The browser's own user agent, with the mark "Playwright" at the end.
+ *  The daily report of a node (webstats) counts a user agent with that
+ *  mark as a program, not as a visitor: a headless Firefox sends the user
+ *  agent of a Firefox. The string of the browser stays whole.
+ */
+async function marked_user_agent(browser) {
+    const probe = await browser.newContext();
+    try {
+        const probe_page = await probe.newPage();
+        const ua = await probe_page.evaluate(() => navigator.userAgent);
+        return `${ua} Playwright`;
+    } finally {
+        await probe.close();
+    }
+}
+
 const env_user = process.env.QA_USER || "";
 const env_pass = process.env.QA_PASS || "";
 if(env_pass && !env_user) {
@@ -97,7 +114,8 @@ const routes = (process.argv[3] || "").split(",").filter(Boolean);
 
 const browser = await engine.launch({headless: true});
 const ctx = await browser.newContext({viewport: {width: 412, height: 915},
-                                      isMobile: true, hasTouch: true, locale: "es-ES"});
+                                      isMobile: true, hasTouch: true, locale: "es-ES",
+                                      userAgent: await marked_user_agent(browser)});
 const page = await ctx.newPage();
 await page.goto(URL, {waitUntil: "domcontentloaded"});
 await page.waitForTimeout(5000);
