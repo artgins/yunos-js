@@ -1,0 +1,260 @@
+// @vitest-environment jsdom
+/***********************************************************************
+ *          c_treedb_connections.wiring.test.js
+ *
+ *      The Connections page (C_TREEDB_CONNECTIONS) driven through its
+ *      FSM, with the real C_TREEDB_CONFIG and C_TREEDB_LINKS; the table
+ *      and the shell are doubles.
+ *
+ *      - The status column has a filter, like every column of data (the
+ *        table rule of gobj-ui's README). The status is not in the row:
+ *        the formatter asks the links for it, so the filter searches the
+ *        words the cell shows. A status that changes asks the filter
+ *        again, or a row that no longer says the term stays on screen.
+ *        Up to gui_treedb 1.5.2 the column had no filter.
+ *      - "K to browse" over the table changes language: its word carries
+ *        its key. Up to gui_treedb 1.5.2 it was one text, and it stayed
+ *        in the language it was drawn in until the next reload.
+ *
+ *          Copyright (c) 2026, ArtGins.
+ *          All Rights Reserved.
+ ***********************************************************************/
+import {describe, test, expect, beforeAll, beforeEach, afterEach, vi} from "vitest";
+
+globalThis.ResizeObserver = class {
+    observe() {
+    }
+    unobserve() {
+    }
+    disconnect() {
+    }
+};
+
+const tables = vi.hoisted(() => []);
+vi.mock("tabulator-tables", () => {
+    class FakeTabulator {
+        constructor(el, options) {
+            this.element = el;
+            this.options = options;
+            this.data = [];
+            this.header_filters = {};
+            this.filter_refreshes = 0;
+            this.reformats = 0;
+            tables.push(this);
+        }
+        on(ev, fn) {
+            if(ev === "tableBuilt") {
+                fn();
+            }
+        }
+        setData(d) {
+            this.data = d;
+            return Promise.resolve();
+        }
+        replaceData(d) {
+            this.data = d;
+            return Promise.resolve();
+        }
+        getData() {
+            return this.data;
+        }
+        getRows() {
+            return this.data.map(() => ({
+                reformat: () => {
+                    this.reformats++;
+                },
+            }));
+        }
+        getHeaderFilterValue(field) {
+            return this.header_filters[field] || "";
+        }
+        refreshFilter() {
+            this.filter_refreshes++;
+        }
+        setColumns(columns) {
+            this.options.columns = columns;
+        }
+        setFilter() {
+        }
+        clearFilter() {
+        }
+        destroy() {
+        }
+    }
+    return {TabulatorFull: FakeTabulator, Tabulator: FakeTabulator};
+});
+
+/*  What reads Tabulator's own DOM: nothing of it here.  */
+vi.mock("@yuneta/gobj-ui/src/yui_tabulator_i18n.js", () => ({
+    yui_tabulator_lang: () => ({}),
+    yui_tabulator_relocalize: () => {},
+    yui_tabulator_name_filters: () => {},
+}));
+vi.mock("@yuneta/gobj-ui/src/yui_table_filter_clear.js", () => ({
+    yui_table_filter_clear: () => {},
+}));
+vi.mock("@yuneta/gobj-ui/src/yui_inputs.js", () => ({
+    attach_clear: () => {},
+}));
+vi.mock("@yuneta/gobj-ui/src/shell_modals.js", () => ({
+    yui_shell_confirm_yesno: () => {},
+    yui_shell_confirm_danger: () => {},
+    yui_shell_show_modal: () => ({close() {}}),
+}));
+
+const test_shell = vi.hoisted(() => ({shell: null}));
+vi.mock("@yuneta/gobj-ui/src/c_yui_shell.js", () => ({
+    yui_shell_of: () => test_shell.shell,
+}));
+
+const {default: i18next} = await import("i18next");
+const {en} = await import("./locales/en.js");
+const {es} = await import("./locales/es.js");
+
+const {
+    SDATA_END, event_flag_t,
+    gclass_create,
+    gobj_start_up, gobj_create_yuno, gobj_create_service, gobj_create,
+    db_load_persistent_attrs, db_save_persistent_attrs,
+    db_remove_persistent_attrs, db_list_persistent_attrs,
+    gobj_start, gobj_stop, gobj_destroy, gobj_send_event, gobj_publish_event,
+    gobj_read_attr, gobj_find_service,
+    set_log_callback,
+    register_c_timer,
+} = await import("@yuneta/gobj-js");
+const {register_c_treedb_config} = await import("./c_treedb_config.js");
+const {register_c_treedb_links} = await import("./c_treedb_links.js");
+const {register_c_treedb_connections} = await import("./c_treedb_connections.js");
+
+const logged = [];
+let yuno = null;
+let host = null;
+let view = null;
+let n_views = 0;
+
+const CONNECTIONS = [
+    {id: "c1", label: "north", url: "wss://north:1600", remote_yuno_role: "r",
+     remote_yuno_service: "s", enabled: false, browse: true},
+    {id: "c2", label: "south", url: "wss://south:1600", remote_yuno_role: "r",
+     remote_yuno_service: "s", enabled: true},
+];
+
+beforeAll(async () => {
+    await i18next.init({lng: "en", keySeparator: false, nsSeparator: false, resources: {en, es}});
+    /*  The persistence of the app (localStorage): C_TREEDB_CONFIG keeps
+     *  the connections there.  */
+    gobj_start_up(null, db_load_persistent_attrs, db_save_persistent_attrs,
+        db_remove_persistent_attrs, db_list_persistent_attrs, null, null);
+    set_log_callback((level, msg) => {
+        logged.push({level: String(level), msg: String(msg)});
+    });
+    register_c_timer();
+    register_c_treedb_config();
+    register_c_treedb_links();
+    register_c_treedb_connections();
+
+    gclass_create("C_TEST_HOST", [], [["ST_IDLE", []]], {}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
+    gclass_create("C_TEST_SHELL", [["EV_LANGUAGE_CHANGED", event_flag_t.EVF_OUTPUT_EVENT]],
+        [["ST_IDLE", []]], {}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
+
+    yuno = gobj_create_yuno("connections_yuno", "C_TEST_HOST", {});
+    gobj_start(yuno);
+    const config = gobj_create_service("treedb_config", "C_TREEDB_CONFIG", {}, yuno);
+    gobj_start(config);
+    const links = gobj_create_service("treedb_links", "C_TREEDB_LINKS", {}, yuno);
+    gobj_start(links);
+    test_shell.shell = gobj_create_service("shell", "C_TEST_SHELL", {}, yuno);
+    gobj_start(test_shell.shell);
+    host = gobj_create("host", "C_TEST_HOST", {}, yuno);
+});
+
+beforeEach(async () => {
+    logged.length = 0;
+    tables.length = 0;
+    await i18next.changeLanguage("en");
+    const config = gobj_find_service("treedb_config", true);
+    gobj_send_event(config, "EV_SET_CONNECTIONS", {connections: CONNECTIONS}, host);
+    view = gobj_create(`connections_${++n_views}`, "C_TREEDB_CONNECTIONS", {}, host);
+    gobj_start(view);
+    /*  The first load is a promise of the table (setData).  */
+    await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+    });
+});
+
+afterEach(() => {
+    gobj_stop(view);
+    gobj_destroy(view);
+});
+
+function table()
+{
+    return gobj_read_attr(view, "tabulator");
+}
+
+function column(field)
+{
+    return table().options.columns.find((c) => c.field === field);
+}
+
+function row(conn_id)
+{
+    return table().data.find((r) => r.conn_id === conn_id);
+}
+
+function errors()
+{
+    return logged.filter((l) => l.level === "error").map((l) => l.msg);
+}
+
+describe("the status column", () => {
+
+    test("has a filter, which searches the words the cell shows", () => {
+        const status = column("_status");
+        expect(status.headerFilter).toBe("input");
+        expect(typeof status.headerFilterFunc).toBe("function");
+        expect(status.minWidth).toBeGreaterThanOrEqual(150);
+
+        /*  c1 is not enabled: "Disconnected"; c2 is enabled, no link up:
+         *  "Connecting…".  */
+        expect(status.formatter({getData: () => row("c1")})).toContain("Disconnected");
+        expect(status.headerFilterFunc("disconn", undefined, row("c1"))).toBe(true);
+        expect(status.headerFilterFunc("disconn", undefined, row("c2"))).toBe(false);
+        expect(status.headerFilterFunc("CONNECTING", undefined, row("c2"))).toBe(true);
+        expect(status.headerFilterFunc("", undefined, row("c1"))).toBe(true);
+        expect(errors()).toEqual([]);
+    });
+
+    test("searches the words in the language of the page", async () => {
+        await i18next.changeLanguage("es");
+        gobj_publish_event(test_shell.shell, "EV_LANGUAGE_CHANGED", {});
+        const status = column("_status");
+        expect(status.headerFilterFunc("desconec", undefined, row("c1"))).toBe(true);
+        expect(status.headerFilterFunc("disconn", undefined, row("c1"))).toBe(false);
+    });
+
+    test("a link going up or down asks the filter again when it filters", () => {
+        const links = gobj_find_service("treedb_links", true);
+        gobj_send_event(view, "EV_ON_OPEN", {conn_id: "c2"}, links);
+        expect(table().filter_refreshes).toBe(0);
+        expect(table().reformats).toBe(2);
+
+        table().header_filters._status = "conn";
+        gobj_send_event(view, "EV_ON_CLOSE", {conn_id: "c2"}, links);
+        expect(table().filter_refreshes).toBe(1);
+        expect(errors()).toEqual([]);
+    });
+});
+
+describe("the count over the table", () => {
+
+    test("says how many are marked to browse, and changes language", async () => {
+        const $count = gobj_read_attr(view, "$container").querySelector(".CONNECTIONS_COUNT");
+        expect($count.textContent).toBe("1 to browse");
+
+        await i18next.changeLanguage("es");
+        gobj_publish_event(test_shell.shell, "EV_LANGUAGE_CHANGED", {});
+        expect($count.textContent).toBe("1 a examinar");
+        expect(errors()).toEqual([]);
+    });
+});

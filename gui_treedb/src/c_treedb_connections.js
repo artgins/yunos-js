@@ -78,6 +78,7 @@ import {yui_toolbar, yui_toolbar_icon} from "@yuneta/gobj-ui/src/yui_toolbar.js"
 import {
     yui_table_paging,
     yui_table_filters,
+    yui_text_filter,
     yui_table_wire,
 } from "@yuneta/gobj-ui/src/yui_table_standard.js";
 
@@ -810,6 +811,30 @@ function make_columns(gobj)
             `<span class="CONNECTIONS_CONN has-text-weight-semibold">${esc(d.label)}</span>${count}`;
     }
 
+    /*  What the status cell of a connection says, and whether its link is
+     *  up. Read LIVE from the links: the status is not in the row. The
+     *  formatter paints it, and the header filter searches it.  */
+    function conn_status(d)
+    {
+        let links = gobj_find_service("treedb_links", false);
+        let config = gobj_find_service("treedb_config", false);
+        let conn = config ? treedb_config_get_connection(config, d.conn_id) : null;
+        let connected = links ? treedb_links_is_connected(links, d.conn_id) : false;
+        let scanning = links ? treedb_links_is_scanning(links, d.conn_id) : false;
+        let key = connected
+            ? (scanning ? "refreshing services" : "connected")
+            : ((conn && conn.enabled) ? "connecting" : "disconnected");
+        return {text: t(key), connected: connected};
+    }
+
+    function status_text(d)
+    {
+        if(!d || d._type !== "conn") {
+            return "";
+        }
+        return conn_status(d).text;
+    }
+
     /*  Status: a dot and the word, in ONE cell — the picker's shape. The
      *  three icon columns it used to take are back to being what they are:
      *  actions, at the end of the row.  */
@@ -819,16 +844,9 @@ function make_columns(gobj)
         if(d._type !== "conn") {
             return "";
         }
-        let links = gobj_find_service("treedb_links", false);
-        let config = gobj_find_service("treedb_config", false);
-        let conn = config ? treedb_config_get_connection(config, d.conn_id) : null;
-        let connected = links ? treedb_links_is_connected(links, d.conn_id) : false;
-        let scanning = links ? treedb_links_is_scanning(links, d.conn_id) : false;
-        let key = connected
-            ? (scanning ? "refreshing services" : "connected")
-            : ((conn && conn.enabled) ? "connecting" : "disconnected");
-        let cls = connected ? "has-text-success" : "has-text-grey";
-        return `<span class="CONNECTIONS_STATUS is-size-7 ${cls}">${esc(t(key))}</span>`;
+        let status = conn_status(d);
+        let cls = status.connected ? "has-text-success" : "has-text-grey";
+        return `<span class="CONNECTIONS_STATUS is-size-7 ${cls}">${esc(status.text)}</span>`;
     }
 
     function action_formatter(cell)
@@ -917,10 +935,14 @@ function make_columns(gobj)
             minWidth: 120, widthGrow: 1},
         {title: t("service"), field: "remote_yuno_service", editor: "input",
             minWidth: 120, widthGrow: 1},
-        /*  No filter: the status is not in the row, the formatter asks
-         *  the links for it.  */
-        {title: t("status"), field: "_status", minWidth: 110, widthGrow: 1,
-            headerSort: false, headerFilter: false, formatter: status_formatter},
+        /*  The status is not in the row (the formatter asks the links
+         *  for it), so its filter searches the words the cell shows. A
+         *  link that goes up or down asks it again (refresh_status). Up
+         *  to gui_treedb 1.5.2 the column had no filter. 150px: the
+         *  placeholder of the filter in the longest locale.  */
+        {title: t("status"), field: "_status", minWidth: 150, widthGrow: 1,
+            headerSort: false, headerFilterFunc: yui_text_filter(status_text),
+            formatter: status_formatter},
         {title: "", field: "_actions", width: 152, minWidth: 152, headerSort: false,
             headerFilter: false,
             hozAlign: "right", formatter: action_formatter, cellClick: action_click}
@@ -1041,8 +1063,12 @@ function create_table(gobj)
     table.on("tableBuilt", function() {
         /*  The header is drawn BEFORE this, with no rows to cover, so the
          *  box it carries is born dead. Repaint it once the rows are in, or
-         *  a fresh load leaves a checkbox that cannot even be clicked.  */
-        Promise.resolve(table.setData(rows_from_config(gobj))).then(function() {
+         *  a fresh load leaves a checkbox that cannot even be clicked. And
+         *  the count over the table: up to gui_treedb 1.5.2 only a reload
+         *  wrote it, and the page opened with the line empty.  */
+        let rows = rows_from_config(gobj);
+        Promise.resolve(table.setData(rows)).then(function() {
+            update_count(gobj, rows);
             paint_browse_header(gobj);
         }).catch(function(err) {
             log_warning(`${GCLASS_NAME}: first load failed: ${err && err.message}`);
@@ -1146,6 +1172,12 @@ function refresh_status(gobj)
         return;
     }
     try {
+        /*  The status is not in the row, so Tabulator does not know it
+         *  changed: a filter on it is asked again, or a row that no
+         *  longer says the term stays on screen.  */
+        if(table.getHeaderFilterValue("_status")) {
+            table.refreshFilter();
+        }
         table.getRows().forEach((row) => {
             row.reformat();
         });
@@ -1437,9 +1469,19 @@ function update_count(gobj, rows)
     }
     /*  How many are marked to browse: the footer of the table counts the
      *  connections (gobj-ui's standard table). Up to gui_treedb 1.3.11 this
-     *  line said both.  */
+     *  line said both.
+     *
+     *  The number is data, and the word carries its key, so a change of
+     *  language (refresh_language() of ac_language_changed) reaches it. Up
+     *  to gui_treedb 1.5.2 it was one text, which stayed in the language it
+     *  was drawn in until the next reload.  */
     let browse = rows.filter((r) => r && r.browse).length;
-    priv.$count.textContent = `${browse} ${t("to browse")}`;
+    priv.$count.replaceChildren(
+        createElement2(["span", {class: "CONNECTIONS_COUNT_NUMBER"}, String(browse)]),
+        " ",
+        createElement2(["span", {class: "CONNECTIONS_COUNT_WORD", i18n: "to browse"},
+            t("to browse")])
+    );
 }
 
 /***************************************************************
