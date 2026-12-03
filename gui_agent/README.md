@@ -423,7 +423,7 @@ The control center decides which `agent_url` a saved scenario can have. Each
 operator who opens the scenario sends the access token to that url. A control
 center after 7.32.13 saves an `agent_url` only when its host is a host of a
 node that it accepted. The host of a node is the hostname that the node had
-when an operator accepted it (`accepted_hostname`), or the address that its
+when it was accepted, by `accept-node` or by an enrollment (`accepted_hostname`), or the address that its
 agent connected from then (`accepted_address`). `list-nodes` shows them in the
 columns *Accepted Hostname* and *Accepted Address*. The hostname that the node
 gives now, and the address that it connects from now, do not count: a node can

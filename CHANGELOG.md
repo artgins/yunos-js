@@ -8,6 +8,20 @@ the JS yunos — the most active-changing layer — evolve on their own line.
 
 ## Unreleased
 
+- gui_agent: up to gui_agent 1.5.9 an answer whose `command_stack` a node wrote in another
+  shape (missing, a text, a number, or a `command` that is not a text) logged an ERROR
+  (`kw must be list or dict`, `path MUST BE a json str`) in every panel on the link, for
+  every answer: the control center relays the `__md_iev__` of the agent as it is. Each panel
+  now reads the command of an answer by its shape (`answered_command()`). The adapter of
+  Schemas (`C_AGENT_TREEDB_LINK`) also gave such an answer to its view with the text or the
+  number of the node where the view's own frame belongs: it now replaces a stack that is not
+  a list before it puts the frame of the view on top.
+- gui_agent README: the two links take events only from their own transport, and the views
+  of Schemas take the same rule from the gobj-ui release after 7.32.17. Direct scenarios need
+  `expose_access_token`, which is off on the BFFs 1806 (since its config v5) and 1807. The
+  accepted hostname of a node comes from `accept-node` or from an enrollment.
+- gui_agent tests: a control step is answered once, now proven by a phase with a step on each
+  node: the second answer of one node no longer ends the control.
 - gui_agent: the link to the control center and the direct link of the Monitor to an agent
   take an event only from their own transport. Up to gui_agent 1.5.9 a node of one link could
   address the other link by its service name, and that link passed the event on as its own:
