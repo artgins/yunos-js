@@ -72,7 +72,11 @@ import {FitAddon} from "@xterm/addon-fit";
 import {SerializeAddon} from "@xterm/addon-serialize";
 import "@xterm/xterm/css/xterm.css";
 
-import {agent_link_command, agent_link_is_connected} from "./c_agent_link.js";
+import {
+    agent_link_command,
+    agent_link_is_connected,
+    agent_link_answer_is_of_node,
+} from "./c_agent_link.js";
 import {agent_config_remove_selected_node} from "./c_agent_config.js";
 import {current_theme} from "./theme.js";
 import {install_touch_scroll} from "./tty_touch_scroll.js";
@@ -1057,7 +1061,14 @@ function is_my_console(gobj, kw)
     let data = kw && kw.data;
     let name = data && data.name;
     let mine = gobj_read_attr(gobj, "console_name") || "";
-    return !!(mine && name && name === mine);
+    if(!(mine && name && name === mine)) {
+        return false;
+    }
+    /*  The name comes in the frame: the control center's stamp says which
+     *  node sent it.  */
+    return agent_link_answer_is_of_node(
+        gobj_read_attr(gobj, "link_svc"), kw, gobj_read_attr(gobj, "node") || "", gobj
+    );
 }
 
 
@@ -1263,6 +1274,9 @@ function ac_mt_command_answer(gobj, event, kw, src)
     let my_node = gobj_read_attr(gobj, "node") || "";
     let ans_node = msg_iev_read_key(kw, "console_node");
     if(my_node && ans_node && ans_node !== my_node) {
+        return 0;
+    }
+    if(!agent_link_answer_is_of_node(gobj_read_attr(gobj, "link_svc"), kw, my_node, gobj)) {
         return 0;
     }
     if(typeof kw.result === "number" && kw.result < 0) {

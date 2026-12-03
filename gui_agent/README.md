@@ -107,6 +107,36 @@ every answer it gets -- C_APP's `my-permissions` at each session open and each
 `EV_PERMISSIONS_CHANGED`, the live view's `watch-scenario` -- and up to 1.1.6
 every open console painted those as the answer to its own command.
 
+**Which node answered.** The agent returns the markers in its answer. A node
+that the client asked something can therefore write the key of another node in
+them.
+Up to 1.5.9 its answer then showed in the panel of that other node. A control
+center of SDK 7.33.0 or later writes `cc_answered_by` = `{id, host}` in the
+`__md_iev__` of every answer and stream of an agent that it relays. `id` is the
+node uuid of the agent's session. `host` is only what the agent says of itself,
+so the panels do not use it. Each panel asks
+`agent_link_answer_is_of_node(link, kw, node, panel)` before it takes an
+answer: the console, the terminal (also each frame of the terminal stream), the
+live view (also each pushed reading), Schemas, Users, the tree picker and the
+treedb adapter. The function returns true in these cases:
+
+- `id` is the key of the panel (a tab opened by the uuid of its node).
+- The key of the panel is a hostname, and a `list-agents` answer of the control
+  center gave that hostname with `id`. `C_AGENT_LINK` keeps every pair that it
+  sees while the page is open.
+- The answer has no stamp: a control center before 7.33.0, or an answer that
+  the control center makes itself (the dispatch ack).
+- The link has read no node list yet. A user who can only watch a scenario does
+  not get `list-agents`, so the link cannot tell which uuid a hostname names.
+
+In all other cases the panel drops the answer. The link writes one warning per
+minute with the count, and asks `list-agents` again (at most once per minute,
+tagged `console_purpose: "node_uuids"`, so no panel takes it as the node list).
+A node that connected after the last list is then known, and its next answer
+shows. For example, a tab opened as `web-01` takes an answer with
+`"cc_answered_by": {"id": "6f1c2e4a-...", "host": "web-01"}` only when the
+control center listed `UUID:6f1c2e4a-... (...),  HOSTNAME:'web-01'`.
+
 A structured answer (a dict, or a list with no table schema) is shown in the
 lazy JSON viewer (`C_YUI_JSON`). An answer can carry `__collapsed__` stubs:
 `print-tranger expanded=1` of a `C_NODE` or a `C_TRANGER` collapses every list

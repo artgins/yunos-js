@@ -99,11 +99,12 @@ const {
     gclass_create,
     gobj_start_up, gobj_create_yuno, gobj_create, gobj_create_service,
     gobj_start, gobj_send_event, gobj_publish_event, gobj_current_state, gobj_change_state,
-    gobj_read_attr,
+    gobj_read_attr, gobj_write_attr,
     register_c_timer,
     set_log_callback,
 } = await import("@yuneta/gobj-js");
 const {register_c_agent_users} = await import("./c_agent_users.js");
+const {register_c_agent_link} = await import("./c_agent_link.js");
 const {en} = await import("./locales/en.js");
 const {es} = await import("./locales/es.js");
 
@@ -132,6 +133,7 @@ beforeAll(() => {
     });
     register_c_timer();
     register_c_agent_users();
+    register_c_agent_link();
 
     gclass_create("C_TEST_HOST", [], [["ST_IDLE", []]], {}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
     gclass_create("C_TEST_SHELL", [["EV_LANGUAGE_CHANGED", event_flag_t.EVF_OUTPUT_EVENT],
@@ -624,6 +626,51 @@ describe("the roles of the store", () => {
         await Promise.resolve();
         expect(sent.map(inner)).toEqual(["delete-node"]);
         expect(sent[0].kw).toMatchObject({topic_name: "roles", record: {id: "root"}});
+        expect(errors()).toEqual([]);
+    });
+});
+
+/*  Which node answered: the control center (SDK 7.33.0+) stamps every
+ *  answer it relays with `cc_answered_by` = {id, host}. The tab's keys
+ *  come back from the agent, so until gui_agent 1.5.9 a node that the
+ *  client asked something could answer the read of another node's store.  */
+describe("an answer stamped by another node", () => {
+    test("is not the tab's: the read waits for its node", () => {
+        /*  The real link, not started: it learns the node list.  */
+        const real = gobj_create_service("agent_link_stamps", "C_AGENT_LINK", {}, yuno);
+        gobj_write_attr(real, "iev", iev);
+        gobj_send_event(real, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "",
+            data: [`UUID:uuid-1 (yuneta_agent,7.33.0),  HOSTNAME:'${NODE}',  OS:''`],
+            __md_iev__: {command_stack: [{command: "list-agents", kw: {}}]}
+        }, iev);
+
+        const v = gobj_create(`users_${++n_views}`, "C_AGENT_USERS",
+            {node: NODE, yuno_id: YUNO, yuno_label: "controlcenter^cc"}, host);
+        gobj_write_attr(v, "link_svc", real);   /*  its create took the service  */
+        gobj_start(v);
+        const req = sent.find((r) => inner(r) === "services");
+        expect(req).toBeTruthy();
+
+        function stamped(id)
+        {
+            gobj_send_event(v, "EV_MT_COMMAND_ANSWER", {
+                result: 0, comment: "", data: SERVICES,
+                __md_iev__: Object.assign({}, req.kw.__md_iev__, {
+                    command_stack: [{command: "command-yuno", kw: {}}],
+                    cc_answered_by: {id: id, host: NODE}
+                })
+            }, real);
+        }
+
+        const commands = () => sent.filter((r) => r.command === "command-agent");
+        const before = commands().length;
+        stamped("uuid-9");
+        expect(commands().length).toBe(before);
+        expect(warnings().filter((w) => w.includes("uuid-9")).length).toBe(1);
+
+        stamped("uuid-1");
+        expect(commands().slice(before).map(inner)).toEqual(expect.arrayContaining(["users"]));
         expect(errors()).toEqual([]);
     });
 });

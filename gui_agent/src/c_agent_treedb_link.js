@@ -125,7 +125,11 @@ import {
 } from "@yuneta/gobj-js";
 
 import {cmd2agent_service} from "./agent_helpers.js";
-import {agent_link_command, agent_link_is_connected} from "./c_agent_link.js";
+import {
+    agent_link_command,
+    agent_link_is_connected,
+    agent_link_answer_is_of_node,
+} from "./c_agent_link.js";
 
 
 /***************************************************************
@@ -654,11 +658,18 @@ function ac_mt_command_answer(gobj, event, kw, src)
     let stack = msg_iev_get_stack(gobj, kw, "command_stack", false);
     let outer = kw_get_str(gobj, stack, "command", "", 0);
     let pend = seq ? priv.pending[seq] : null;
-    if(!pend) {
-        if(seq && priv.late[seq]) {
-            return late_answer(gobj, seq, kw, outer);
-        }
+    if(!pend && !(seq && priv.late[seq])) {
         return 0;   /*  another treedb tab's request  */
+    }
+    /*  The seq comes back from the agent: the control center's stamp says
+     *  which node answered (the link says a drop). A request stays
+     *  pending: the answer of its node can still come.  */
+    if(!agent_link_answer_is_of_node(gobj_read_attr(gobj, "link_svc"), kw,
+            gobj_read_str_attr(gobj, "node"), gobj)) {
+        return 0;
+    }
+    if(!pend) {
+        return late_answer(gobj, seq, kw, outer);
     }
 
     if(outer === "command-agent") {

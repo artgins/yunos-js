@@ -51,11 +51,12 @@ const {
     SDATA, SDATA_END, data_type_t, event_flag_t,
     gclass_create,
     gobj_start_up, gobj_create_yuno, gobj_create, gobj_create_service,
-    gobj_start, gobj_send_event, gobj_change_state,
+    gobj_start, gobj_send_event, gobj_change_state, gobj_write_attr,
     register_c_timer,
     set_log_callback,
 } = await import("@yuneta/gobj-js");
 const {register_c_yui_json} = await import("@yuneta/gobj-ui/src/c_yui_json.js");
+const {register_c_agent_link} = await import("./c_agent_link.js");
 const {register_c_agent_console} = await import("./c_agent_console.js");
 
 const NODE = "node_1";
@@ -81,25 +82,12 @@ beforeAll(async () => {
     });
     register_c_timer();
     register_c_yui_json();
+    register_c_agent_link();
     register_c_agent_console();
 
     gclass_create("C_TEST_HOST", [], [["ST_IDLE", []]], {}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
     gclass_create("C_TEST_IEV", [], [["ST_SESSION", []], ["ST_DISCONNECTED", []]],
         {mt_command_parser: iev_command_parser}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
-    gclass_create(
-        "C_TEST_LINK",
-        [
-            ["EV_ON_OPEN",           event_flag_t.EVF_OUTPUT_EVENT],
-            ["EV_ON_CLOSE",          event_flag_t.EVF_OUTPUT_EVENT],
-            ["EV_ON_OPEN_ERROR",     event_flag_t.EVF_OUTPUT_EVENT],
-            ["EV_ON_ID_NAK",         event_flag_t.EVF_OUTPUT_EVENT],
-            ["EV_MT_COMMAND_ANSWER", event_flag_t.EVF_OUTPUT_EVENT]
-        ],
-        [["ST_IDLE", []]],
-        {}, 0,
-        [SDATA(data_type_t.DTP_POINTER, "iev", 0, null, "session"), SDATA_END()],
-        {}, 0, 0, 0, 0
-    );
     gclass_create(
         "C_TEST_CONFIG",
         [],
@@ -118,7 +106,9 @@ beforeAll(async () => {
     gobj_start(yuno);
     const iev = gobj_create_service("iev", "C_TEST_IEV", {}, yuno);
     gobj_change_state(iev, "ST_SESSION");
-    link = gobj_create_service("agent_link", "C_TEST_LINK", {iev: iev}, yuno);
+    /*  The real link, not started: no transport of its own, the test's.  */
+    link = gobj_create_service("agent_link", "C_AGENT_LINK", {}, yuno);
+    gobj_write_attr(link, "iev", iev);
     gobj_create_service("agent_config", "C_TEST_CONFIG", {}, yuno);
     host = gobj_create("host", "C_TEST_HOST", {}, yuno);
 });
@@ -320,5 +310,103 @@ describe("a table answer has a filter per column", () => {
         expect(col("connected").headerFilter).toBe("tickCross");
         expect(col("connected").headerFilterParams).toEqual({tristate: true});
         expect(errors()).toEqual([]);
+    });
+});
+
+/*  Which node gave an answer: the control center (SDK 7.33.0+) writes
+ *  `cc_answered_by` = {id, host} of the node that it relays the answer
+ *  from, over whatever the agent wrote. The keys of the console
+ *  (`console_node`, `console_seq`) come back from the agent, so a node
+ *  that the client asked something can put another node's key there.
+ *  Until gui_agent 1.5.9 that answer was painted in the other node's
+ *  panel.  */
+describe("an answer stamped by the control center", () => {
+    function stamped(console_gobj, by, data)
+    {
+        let md = {
+            console_node: NODE,
+            console_seq: String(console_gobj.priv.req_seq),
+            command_stack: [{command: "list-yunos", kw: {}}]
+        };
+        if(by) {
+            md.cc_answered_by = by;
+        }
+        gobj_send_event(console_gobj, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "", data: data || {a: 1}, __md_iev__: md
+        }, link);
+    }
+
+    /*  The control center's own node list, as the transport hands it to
+     *  the link: the link learns which uuid each hostname names.  */
+    function list_agents()
+    {
+        gobj_send_event(link, "EV_MT_COMMAND_ANSWER", {
+            result: 0,
+            comment: "",
+            data: [
+                `UUID:uuid-1 (yuneta_agent,7.33.0),  HOSTNAME:'${NODE}',  OS:''`,
+                "UUID:node_9 (yuneta_agent,7.33.0),  HOSTNAME:'web-09',  OS:''"
+            ],
+            __md_iev__: {command_stack: [{command: "list-agents", kw: {}}]}
+        }, link);
+    }
+
+    test("an answer of another node is dropped, said once per window", () => {
+        list_agents();
+        const con = gobj_create("con8", "C_AGENT_CONSOLE", {node: NODE}, host);
+        gobj_start(con);
+        logged.length = 0;
+        sent.length = 0;
+
+        stamped(con, {id: "node_9", host: NODE});
+        expect(con.priv.json_view).toBeFalsy();
+        expect(con.priv.$data.childNodes.length).toBe(0);
+        stamped(con, {id: "node_9", host: NODE});
+        expect(con.priv.$data.childNodes.length).toBe(0);
+
+        const w = warnings();
+        expect(w.length).toBe(1);
+        expect(w[0]).toMatch(/node_9/);
+        expect(w[0]).toMatch(/node_1/);
+        expect(errors()).toEqual([]);
+    });
+
+    test("a stamp with no id names no node", () => {
+        const con = gobj_create("con9", "C_AGENT_CONSOLE", {node: NODE}, host);
+        gobj_start(con);
+        stamped(con, {host: NODE});
+        expect(con.priv.$data.childNodes.length).toBe(0);
+    });
+
+    test("an answer of its node is painted: addressed by its hostname or by its uuid", () => {
+        list_agents();
+        const con = gobj_create("con10", "C_AGENT_CONSOLE", {node: NODE}, host);
+        gobj_start(con);
+        logged.length = 0;
+        stamped(con, {id: "uuid-1", host: "whatever"});
+        expect(con.priv.json_view).toBeTruthy();
+
+        const con2 = gobj_create("con10b", "C_AGENT_CONSOLE", {node: "uuid-1"}, host);
+        gobj_start(con2);
+        gobj_send_event(con2, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "", data: {a: 1},
+            __md_iev__: {
+                console_node: "uuid-1",
+                console_seq: String(con2.priv.req_seq),
+                command_stack: [{command: "list-yunos", kw: {}}],
+                cc_answered_by: {id: "uuid-1", host: NODE}
+            }
+        }, link);
+        expect(con2.priv.json_view).toBeTruthy();
+        expect(warnings()).toEqual([]);
+    });
+
+    test("an answer with no stamp (a control center before 7.33.0) is painted as before", () => {
+        const con = gobj_create("con11", "C_AGENT_CONSOLE", {node: NODE}, host);
+        gobj_start(con);
+        logged.length = 0;
+        stamped(con, null);
+        expect(con.priv.json_view).toBeTruthy();
+        expect(warnings()).toEqual([]);
     });
 });

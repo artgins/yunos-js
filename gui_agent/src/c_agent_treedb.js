@@ -127,7 +127,11 @@ import {
 import {is_agent_yuno, cmd2agent_service, SYSTEM_TREEDB} from "./agent_helpers.js";
 import {owner_apply_outcome, apply_outcome} from "./apply_outcome.js";
 import {drafts_of_saved_answer} from "@yuneta/gobj-ui/src/host_drafts.js";
-import {agent_link_command, agent_link_is_connected} from "./c_agent_link.js";
+import {
+    agent_link_command,
+    agent_link_is_connected,
+    agent_link_answer_is_of_node,
+} from "./c_agent_link.js";
 
 
 /***************************************************************
@@ -1705,14 +1709,20 @@ function busy_key(gobj)
 }
 
 /***************************************************************
- *  True when an answer carries OUR markers (the link re-publishes
- *  every answer of the session to every panel).
+ *  True when an answer names THIS tab's node and yuno (the link
+ *  re-publishes every answer of the session to every panel), and the node
+ *  that gave it is that node: the markers come back from the agent,
+ *  the control center's stamp says which node answered (the link says
+ *  a drop).
  ***************************************************************/
-function is_ours(gobj, kw)
+function is_this_tabs(gobj, kw)
 {
-    return msg_iev_read_key(kw, "console_purpose") === PURPOSE &&
-        msg_iev_read_key(kw, "console_node") === gobj_read_str_attr(gobj, "node") &&
-        msg_iev_read_key(kw, "console_yuno") === gobj_read_str_attr(gobj, "yuno_id");
+    let node = gobj_read_str_attr(gobj, "node");
+    if(msg_iev_read_key(kw, "console_node") !== node ||
+            msg_iev_read_key(kw, "console_yuno") !== gobj_read_str_attr(gobj, "yuno_id")) {
+        return false;
+    }
+    return agent_link_answer_is_of_node(link_service(gobj), kw, node, gobj);
 }
 
 /***************************************************************
@@ -2078,9 +2088,8 @@ function ac_mt_command_answer(gobj, event, kw, src)
      *  and no route — consumed every other tab's master answers, counted them
      *  as its own and built a tree from them. On the empty-state view that
      *  surfaced as "no route for this tab: no tree can be rooted".  */
-    if(msg_iev_read_key(kw, "console_node") !== gobj_read_str_attr(gobj, "node") ||
-            msg_iev_read_key(kw, "console_yuno") !== gobj_read_str_attr(gobj, "yuno_id")) {
-        return 0;   /*  another tab's  */
+    if(!is_this_tabs(gobj, kw)) {
+        return 0;   /*  another tab's, or another node's  */
     }
     if(msg_iev_read_key(kw, "apply_step")) {
         /*  A late answer of an apply step whose sequence is over (an owner
@@ -2599,9 +2608,8 @@ function answer_during_apply(gobj, kw)
     if(![PURPOSE, MASTER_PURPOSE, DIFF_PURPOSE, SAVE_PURPOSE, SAVED_PURPOSE].includes(purpose)) {
         return 0;   /*  another panel's answer  */
     }
-    if(msg_iev_read_key(kw, "console_node") !== gobj_read_str_attr(gobj, "node") ||
-            msg_iev_read_key(kw, "console_yuno") !== gobj_read_str_attr(gobj, "yuno_id")) {
-        return 0;   /*  another tab's  */
+    if(!is_this_tabs(gobj, kw)) {
+        return 0;   /*  another tab's, or another node's  */
     }
     if(outer === "command-agent" && !failed) {
         return 0;   /*  a dispatch ack  */
@@ -2720,8 +2728,11 @@ function ac_apply_answer(gobj, event, kw, src)
     };
     let state = gobj_current_state(gobj);
 
-    if(!is_ours(gobj, kw)) {
+    if(msg_iev_read_key(kw, "console_purpose") !== PURPOSE) {
         return answer_during_apply(gobj, kw);
+    }
+    if(!is_this_tabs(gobj, kw)) {
+        return 0;   /*  another tab's, or another node's  */
     }
     if(!msg_iev_read_key(kw, "apply_step")) {
         return answer_during_apply(gobj, kw);  /*  a discovery's  */

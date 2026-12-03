@@ -28,6 +28,25 @@
  *      service; per-command targeting (e.g. a treedb) is done with
  *      kw.service by the caller.
  *
+ *      WHICH NODE ANSWERED. Each panel takes an answer as its own by keys
+ *      that come back from the agent (console_node, monitor_node, a seq),
+ *      so a node that the client asked something could name another node
+ *      in them and paint in that node's panel. The control center (SDK
+ *      7.33.0+) writes `__md_iev__.cc_answered_by` = {id, host} in every
+ *      answer and stream of an agent that it relays, over whatever the
+ *      agent wrote: `id` is the node uuid of the agent's session, `host`
+ *      only what the agent says of itself. A panel asks
+ *      agent_link_answer_is_of_node() before it takes an answer: the stamp
+ *      must name the node the panel addresses -- by its uuid, or by a
+ *      hostname that the control center's own `list-agents` gave with that
+ *      uuid (this link keeps every pair it sees go by). An answer of
+ *      another node is dropped, with one WARNING per minute. An answer
+ *      with no stamp (a control center before 7.33.0, or the control
+ *      center's own answer) is taken as before, and so is every answer
+ *      while no node list has been read: a user who may not list the
+ *      agents (one who may only watch a scenario) cannot tell which uuid a
+ *      hostname names.
+ *
  *          Copyright (c) 2026, ArtGins.
  *          All Rights Reserved.
  ***********************************************************************/
@@ -44,15 +63,42 @@ import {
     gobj_is_running,
     gobj_command, gobj_stats,
     gobj_current_state,
+    gobj_short_name,
+    log_warning,
+    msg_iev_get_stack,
+    msg_iev_read_key,
+    msg_iev_write_key,
+    kw_get_str,
 } from "@yuneta/gobj-js";
 
 import {deploy_info} from "./conf/deploy.js";
+import {parse_agent_line} from "./agent_helpers.js";
 
 
 /***************************************************************
  *              Constants
  ***************************************************************/
 const GCLASS_NAME = "C_AGENT_LINK";
+
+/*  The answers dropped because another node gave them are said once per
+ *  window, with how many, not once per frame: a terminal or a watch can
+ *  stream several frames a second. The node list is asked again at most
+ *  once per window too.  */
+const FOREIGN_WINDOW_MS = 60 * 1000;
+
+/*  The tag of the node list that this link asks for itself. Every panel
+ *  drops a tagged answer of a purpose that is not its own.  */
+const NODE_LIST_PURPOSE = "node_uuids";
+
+/*  What each link knows of the nodes, by link gobj: a WeakMap and not
+ *  priv, so that the helpers work on whatever link a panel was given.
+ *      uuids:     hostname -> Set of node uuids, from the control
+ *                 center's own `list-agents` answers;
+ *      listed:    a node list of the control center has been read;
+ *      dropped:   answers dropped since the last warning;
+ *      warned_at: performance.now() of the last warning;
+ *      asked_at:  performance.now() of the last node list asked.  */
+const __answered_by__ = new WeakMap();
 
 
 /***************************************************************
@@ -176,6 +222,73 @@ function agent_link_stats(gobj, stats, kw, src)
     return gobj_stats(iev, stats, kw || {}, src || gobj);
 }
 
+/***************************************************************
+ *  Did the node addressed by `node` -- its hostname or its uuid, the
+ *  agent_id the panel sends -- give this answer (or this frame of a
+ *  stream)? `panel` is who asks, for the warning.
+ *
+ *  true:
+ *    - the stamp of the control center names `node`: its id IS `node`,
+ *      or `node` is a hostname that the control center's `list-agents`
+ *      gave with that id;
+ *    - there is no stamp: a control center before 7.33.0 (the panel's
+ *      own keys decide, as before), or an answer of the control center
+ *      itself (a dispatch ack);
+ *    - no node list has been read yet, or ever (a user who may not list
+ *      the agents): which uuid a hostname names is not known, so the
+ *      panel's own keys decide, as before.
+ *  false: another node gave it, or the stamp names no node (no id), or
+ *  the panel names none. The caller drops it. Said in one WARNING per
+ *  window, with the count. The node list is asked again (one per
+ *  window, tagged): a node that came after the last list is not known
+ *  by its hostname yet, and the next answer of it is taken.
+ ***************************************************************/
+function agent_link_answer_is_of_node(gobj, kw, node, panel)
+{
+    let id = stamped_node(kw);
+    if(id === null) {
+        return true;
+    }
+    if(!gobj) {
+        log_error(`${panel ? gobj_short_name(panel) : "?"}: no link to tell which node answered`);
+        return false;
+    }
+    let st = answered_by_state(gobj);
+    if(node && id) {
+        if(id === node) {
+            return true;
+        }
+        let uuids = st.uuids.get(node);
+        if(uuids && uuids.has(id)) {
+            return true;
+        }
+        if(!st.listed) {
+            return true;
+        }
+    }
+
+    st.dropped++;
+    let now = performance.now();
+    if(now - st.warned_at >= FOREIGN_WINDOW_MS) {
+        let by = msg_iev_read_key(kw, "cc_answered_by");
+        let host = (by && typeof by.host === "string") ? by.host : "";
+        let stk = msg_iev_get_stack(gobj, kw, "command_stack", false);
+        let command = kw_get_str(gobj, stk, "command", "", 0);
+        log_warning(`${panel ? gobj_short_name(panel) : gobj_short_name(gobj)}: ` +
+            `an answer of node '${id}' (host '${host}', ${command || "a stream"}) ` +
+            `is not of '${node}': dropped (${st.dropped} since the last warning)`);
+        st.warned_at = now;
+        st.dropped = 0;
+    }
+    if(st.listed && now - st.asked_at >= FOREIGN_WINDOW_MS && agent_link_is_connected(gobj)) {
+        st.asked_at = now;
+        let kw_send = {};
+        msg_iev_write_key(kw_send, "console_purpose", NODE_LIST_PURPOSE);
+        agent_link_command(gobj, "list-agents", kw_send);
+    }
+    return false;
+}
+
 
 
 
@@ -185,6 +298,77 @@ function agent_link_stats(gobj, stats, kw, src)
 
 
 
+
+/***************************************************************
+ *  What this link knows of the nodes (see __answered_by__).
+ ***************************************************************/
+function answered_by_state(gobj)
+{
+    let st = __answered_by__.get(gobj);
+    if(!st) {
+        st = {
+            uuids:     new Map(),
+            listed:    false,
+            dropped:   0,
+            warned_at: -Infinity,
+            asked_at:  -Infinity
+        };
+        __answered_by__.set(gobj, st);
+    }
+    return st;
+}
+
+/***************************************************************
+ *  The node uuid that the control center wrote on an answer that it
+ *  relays (`cc_answered_by.id`). null: no stamp. "": a stamp that
+ *  names no node.
+ ***************************************************************/
+function stamped_node(kw)
+{
+    let by = kw ? msg_iev_read_key(kw, "cc_answered_by") : undefined;
+    if(by === undefined || by === null) {
+        return null;
+    }
+    return (typeof by === "object" && typeof by.id === "string") ? by.id : "";
+}
+
+/***************************************************************
+ *  Keep the hostname -> uuid pairs of a `list-agents` answer of the
+ *  control center itself (no stamp: an answer that a node gave carries
+ *  one). Every pair seen while the page lives is kept: a node away
+ *  now is still named by its hostname when it comes back, and a pair
+ *  that is no longer true names a node that has had that name.
+ ***************************************************************/
+function learn_node_uuids(gobj, kw)
+{
+    if(!kw || stamped_node(kw) !== null || !Array.isArray(kw.data)) {
+        return;
+    }
+    if(typeof kw.result === "number" && kw.result < 0) {
+        return;
+    }
+    let stk = msg_iev_get_stack(gobj, kw, "command_stack", false);
+    if(kw_get_str(gobj, stk, "command", "", 0) !== "list-agents") {
+        return;
+    }
+    if(kw.data.some((line) => typeof line !== "string")) {
+        return;     /*  the cards of `list-agents expand=1`: not the list  */
+    }
+    let st = answered_by_state(gobj);
+    st.listed = true;
+    for(let line of kw.data) {
+        let n = parse_agent_line(line);
+        if(!n.host || !n.uuid) {
+            continue;
+        }
+        let uuids = st.uuids.get(n.host);
+        if(!uuids) {
+            uuids = new Set();
+            st.uuids.set(n.host, uuids);
+        }
+        uuids.add(n.uuid);
+    }
+}
 
 /***************************************************************
  *  Tear down the current transport, if any.
@@ -277,6 +461,7 @@ function ac_on_id_nak(gobj, event, kw, src)
 
 function ac_mt_command_answer(gobj, event, kw, src)
 {
+    learn_node_uuids(gobj, kw);
     return bubble(gobj, "EV_MT_COMMAND_ANSWER", kw);
 }
 
@@ -447,4 +632,5 @@ export {
     agent_link_is_connected,
     agent_link_command,
     agent_link_stats,
+    agent_link_answer_is_of_node,
 };

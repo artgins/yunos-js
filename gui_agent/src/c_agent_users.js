@@ -115,7 +115,11 @@ import {
 import {attach_clear} from "@yuneta/gobj-ui/src/yui_inputs.js";
 import {TabulatorFull as Tabulator} from "tabulator-tables";
 
-import {agent_link_command, agent_link_is_connected} from "./c_agent_link.js";
+import {
+    agent_link_command,
+    agent_link_is_connected,
+    agent_link_answer_is_of_node,
+} from "./c_agent_link.js";
 import {cmd2agent_service, esc} from "./agent_helpers.js";
 import {
     AUTHZ_TREEDB,
@@ -1425,6 +1429,12 @@ function ac_mt_command_answer(gobj, event, kw, src)
     if(msg_iev_read_key(kw, "console_purpose") !== PURPOSE ||
        msg_iev_read_key(kw, "console_node") !== gobj_read_str_attr(gobj, "node") ||
        msg_iev_read_key(kw, "console_yuno") !== gobj_read_str_attr(gobj, "yuno_id")) {
+        return 0;
+    }
+    /*  The markers come back from the agent: the control center's stamp
+     *  says which node answered (the link says a drop).  */
+    if(!agent_link_answer_is_of_node(gobj_read_attr(gobj, "link_svc"), kw,
+            gobj_read_str_attr(gobj, "node"), gobj)) {
         return 0;
     }
     let stack = msg_iev_get_stack(gobj, kw, "command_stack", false);

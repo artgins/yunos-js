@@ -59,7 +59,11 @@ import {
 } from "@yuneta/gobj-ui/src/yui_table_standard.js";
 import {TabulatorFull as Tabulator} from "tabulator-tables";
 
-import {agent_link_command, agent_link_is_connected} from "./c_agent_link.js";
+import {
+    agent_link_command,
+    agent_link_is_connected,
+    agent_link_answer_is_of_node,
+} from "./c_agent_link.js";
 import {
     AGENT_YUNO_ID,
     is_agent_yuno,
@@ -1250,6 +1254,23 @@ function set_yuno_services(gobj, node, yuno_id, data, result)
     conns_probe_answered(gobj);
 }
 
+/***************************************************************
+ *  The node an answer of ours is of, "" when another node gave it:
+ *  `console_node` comes back from the agent, the control center's
+ *  stamp says which node answered (the link says a drop).
+ ***************************************************************/
+function answering_node(gobj, kw)
+{
+    let node = msg_iev_read_key(kw, "console_node") || "";
+    if(!node) {
+        return "";
+    }
+    if(!agent_link_answer_is_of_node(gobj_read_attr(gobj, "link_svc"), kw, node, gobj)) {
+        return "";
+    }
+    return node;
+}
+
 
 
 
@@ -2175,7 +2196,7 @@ function ac_mt_command_answer(gobj, event, kw, src)
     /*  Our per-yuno treedb probe (Schemas picker only).  */
     if(purpose === CHECK_PURPOSE) {
         if(command !== "command-agent") {
-            let node = msg_iev_read_key(kw, "console_node") || "";
+            let node = answering_node(gobj, kw);
             let yuno_id = msg_iev_read_key(kw, "console_yuno") || "";
             if(node && yuno_id) {
                 set_yuno_services(gobj, node, yuno_id, kw.data, kw.result);
@@ -2185,7 +2206,7 @@ function ac_mt_command_answer(gobj, event, kw, src)
     }
     if(purpose === CONNS_CERT_PURPOSE) {
         if(command !== "command-agent") {
-            let node = msg_iev_read_key(kw, "console_node") || "";
+            let node = answering_node(gobj, kw);
             let yuno_id = msg_iev_read_key(kw, "console_yuno") || "";
             if(node && yuno_id) {
                 set_conns_cert(gobj, node, yuno_id, kw.data, kw.result);
@@ -2195,7 +2216,7 @@ function ac_mt_command_answer(gobj, event, kw, src)
     }
     if(purpose === CONNS_PURPOSE) {
         if(command !== "command-agent") {
-            let node = msg_iev_read_key(kw, "console_node") || "";
+            let node = answering_node(gobj, kw);
             let yuno_id = msg_iev_read_key(kw, "console_yuno") || "";
             if(node && yuno_id) {
                 set_conns_config(gobj, node, yuno_id, kw.data, kw.result);
@@ -2205,7 +2226,7 @@ function ac_mt_command_answer(gobj, event, kw, src)
     }
     if(purpose === MASTER_PURPOSE) {
         if(command !== "command-agent") {
-            let node = msg_iev_read_key(kw, "console_node") || "";
+            let node = answering_node(gobj, kw);
             let yuno_id = msg_iev_read_key(kw, "console_yuno") || "";
             if(node && yuno_id) {
                 set_treedb_master(gobj, node, yuno_id, kw.data, kw.result);
@@ -2216,7 +2237,7 @@ function ac_mt_command_answer(gobj, event, kw, src)
     /*  Our per-node yunos (tagged "statnodes").  */
     if(purpose === "statnodes") {
         if(command !== "command-agent") {
-            let node = msg_iev_read_key(kw, "console_node") || "";
+            let node = answering_node(gobj, kw);
             if(node) {
                 set_node_yunos(gobj, node, kw.data);
             }

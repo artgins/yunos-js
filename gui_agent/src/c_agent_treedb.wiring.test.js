@@ -68,6 +68,7 @@ const {
     set_log_callback,
 } = await import("@yuneta/gobj-js");
 const {register_c_agent_treedb} = await import("./c_agent_treedb.js");
+const {register_c_agent_link} = await import("./c_agent_link.js");
 
 const NODE = "node_1";
 const YUNO = "yuno_1";
@@ -156,6 +157,7 @@ beforeAll(() => {
         {}, 0, [SDATA_END()], {}, 0, 0, 0, 0
     );
     register_c_agent_treedb();
+    register_c_agent_link();
 
     yuno = gobj_create_yuno("wiring_yuno", "C_TEST_HOST", {});
     gobj_start(yuno);
@@ -1291,5 +1293,57 @@ describe("the deadline of a comparison", () => {
         gobj_send_event(tab, "EV_APPLY_CONFIRMED", {}, tab);
         vi.advanceTimersByTime(31 * 1000);
         expect(errors().filter((e) => e.includes("diff_deadline"))).toEqual([]);
+    });
+});
+
+/*  Which node answered: the control center (SDK 7.33.0+) stamps every
+ *  answer it relays with `cc_answered_by` = {id, host}. The tab's keys
+ *  (console_node, console_yuno) come back from the agent, so until
+ *  gui_agent 1.5.9 a node that the client asked something could answer
+ *  the discovery of another node's tab.  */
+describe("an answer stamped by another node", () => {
+    test("is not the tab's: the discovery waits for its node", () => {
+        /*  The real link, not started: it learns the node list.  */
+        const real = gobj_create_service("agent_link_stamps", "C_AGENT_LINK", {}, yuno);
+        gobj_write_attr(real, "iev", iev);
+        gobj_send_event(real, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "",
+            data: [`UUID:uuid-1 (yuneta_agent,7.33.0),  HOSTNAME:'${NODE}',  OS:''`],
+            __md_iev__: {command_stack: [{command: "list-agents", kw: {}}]}
+        }, iev);
+
+        const tab = gobj_create("stamped", "C_AGENT_TREEDB", {
+            node: NODE, yuno_id: YUNO, yuno_label: "role^yuno",
+            base_route: "/schemas/stamped", link_svc: real
+        }, host);
+        gobj_start(tab);
+        const [services] = take(is("services"));
+        expect(services).toBeTruthy();
+
+        function stamped(request, id, data)
+        {
+            const kw = {
+                result: 0, comment: "", data: data,
+                __md_iev__: JSON.parse(JSON.stringify(request.kw.__md_iev__ || {}))
+            };
+            kw.__md_iev__.command_stack = [{command: "command-yuno", kw: {}}];
+            kw.__md_iev__.cc_answered_by = {id: id, host: NODE};
+            gobj_send_event(tab, "EV_MT_COMMAND_ANSWER", kw, real);
+        }
+
+        stamped(services, "uuid-9", SERVICES);
+        expect(take(is("treedb-info"))).toEqual([]);
+        expect(gobj_current_state(tab)).not.toBe("ST_READY");
+        expect(logged.filter((l) => l.level === "warning" && l.msg.includes("uuid-9")).length).toBe(1);
+
+        stamped(services, "uuid-1", SERVICES);
+        for(const probe of take(is("treedb-info"))) {
+            stamped(probe, "uuid-1", {master: true});
+        }
+        for(const req of take(is("saved-schema"))) {
+            stamped(req, "uuid-1", []);
+        }
+        expect(gobj_current_state(tab)).toBe("ST_READY");
+        expect(errors()).toEqual([]);
     });
 });

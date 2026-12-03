@@ -73,7 +73,11 @@ import {
     yui_clear_selection,
 } from "@yuneta/gobj-ui/src/yui_table_select.js";
 
-import {agent_link_command, agent_link_is_connected} from "./c_agent_link.js";
+import {
+    agent_link_command,
+    agent_link_is_connected,
+    agent_link_answer_is_of_node,
+} from "./c_agent_link.js";
 import {
     split_args,
     apply_shortkey,
@@ -2249,6 +2253,13 @@ function ac_mt_command_answer(gobj, event, kw, src)
      *  no seq and is handled next.  */
     let ans_seq = msg_iev_read_key(kw, "console_seq");
     if(purpose !== "cache" && ans_seq !== String(gobj.priv.req_seq)) {
+        return 0;
+    }
+
+    /*  The keys above come back from the agent: the control center's
+     *  stamp says which node gave the answer (a dropped one is said by
+     *  the link).  */
+    if(!agent_link_answer_is_of_node(gobj_read_attr(gobj, "link_svc"), kw, my_node, gobj)) {
         return 0;
     }
 

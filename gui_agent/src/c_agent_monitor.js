@@ -289,7 +289,11 @@ import {
     yui_shell_show_modal,
 } from "@yuneta/gobj-ui/src/shell_modals.js";
 
-import {agent_link_command, agent_link_is_connected} from "./c_agent_link.js";
+import {
+    agent_link_command,
+    agent_link_is_connected,
+    agent_link_answer_is_of_node,
+} from "./c_agent_link.js";
 import {
     agent_config_get_monitor,
     agent_config_set_monitor,
@@ -1961,6 +1965,18 @@ function answer_of(gobj, kw)
     };
 }
 
+/*  Did the node that the answer names give it? On the control center's
+ *  link its stamp says which node did (the link says a drop); a direct
+ *  link reaches one agent only.  */
+function answer_is_of_its_node(gobj, node, kw, src)
+{
+    let cc_link = gobj_read_attr(gobj, "cc_link_svc");
+    if(!cc_link || src !== cc_link) {
+        return true;
+    }
+    return agent_link_answer_is_of_node(cc_link, kw, node, gobj);
+}
+
 /*  Of the scenario shown now, and of a yuno of it on that node?  */
 function answer_is_current(gobj, a)
 {
@@ -3122,6 +3138,9 @@ function ac_mt_stats_answer(gobj, event, kw, src)
     if(!a.kind) {
         return 0;   /*  another workspace's answer, on the shared link  */
     }
+    if(!answer_is_of_its_node(gobj, a.node, kw, src)) {
+        return 0;
+    }
     let id = a.key;
     let kind = a.kind;
     if(kind === "reset") {
@@ -3198,6 +3217,9 @@ function ac_mt_command_answer(gobj, event, kw, src)
     let kind = a.kind;
     if(!kind) {
         return 0;   /*  another workspace's answer, on the shared link  */
+    }
+    if(!answer_is_of_its_node(gobj, a.node, kw, src)) {
+        return 0;
     }
     if(CC_KINDS.indexOf(kind) >= 0) {
         return cc_answer(gobj, a, kw);
@@ -3354,6 +3376,9 @@ function ac_yuno_stats(gobj, event, kw, src)
         return 0;   /*  still pushed by the watch of the scenario shown before  */
     }
     let node = msg_iev_read_key(kw, "monitor_node") || "";
+    if(!answer_is_of_its_node(gobj, node, kw, src)) {
+        return 0;
+    }
     let d = (kw && kw.data) || {};
     let hit = false;
     for(let y of priv.scenario.yunos) {

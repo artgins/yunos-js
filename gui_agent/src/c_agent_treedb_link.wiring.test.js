@@ -20,12 +20,13 @@ const {
     gclass_create,
     gobj_start_up, gobj_create_yuno, gobj_create, gobj_create_service,
     gobj_start, gobj_send_event, gobj_command,
-    gobj_change_state,
+    gobj_change_state, gobj_write_attr,
     msg_iev_get_stack,
     register_c_timer,
     set_log_callback,
 } = await import("@yuneta/gobj-js");
 const {register_c_agent_treedb_link} = await import("./c_agent_treedb_link.js");
+const {register_c_agent_link} = await import("./c_agent_link.js");
 
 const logged = [];
 const sent = [];
@@ -34,6 +35,7 @@ const answers_b = [];
 const echoes = [];
 
 let yuno = null;
+let iev = null;
 let link = null;
 let view = null;
 let table = null;
@@ -93,10 +95,11 @@ beforeAll(() => {
         }, null]]]],
         {}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
     register_c_agent_treedb_link();
+    register_c_agent_link();
 
     yuno = gobj_create_yuno("link_yuno", "C_TEST_HOST", {});
     gobj_start(yuno);
-    const iev = gobj_create_service("iev", "C_TEST_IEV", {}, yuno);
+    iev = gobj_create_service("iev", "C_TEST_IEV", {}, yuno);
     gobj_change_state(iev, "ST_SESSION");
     link = gobj_create_service("agent_link", "C_TEST_LINK", {iev: iev}, yuno);
     view = gobj_create_service("the_view", "C_TEST_VIEW", {}, yuno);
@@ -410,5 +413,43 @@ describe("a request remembered for its late answer", () => {
         expect(echoes.length).toBe(1);
         expect(echoes[0].event).toBe("EV_TREEDB_NODE_DELETED");
         expect(echoes[0].kw.node).toEqual({id: "x", name: "n"});
+    });
+});
+
+/*  Which node answered: the control center (SDK 7.33.0+) stamps every
+ *  answer it relays with `cc_answered_by` = {id, host}. The seq comes
+ *  back from the agent, so until gui_agent 1.5.9 a node that the client
+ *  asked something could answer another node's request with its seq.  */
+describe("an answer stamped by another node", () => {
+    test("is not delivered: the request waits for its node", () => {
+        /*  The real link, not started: it learns the node list.  */
+        const real = gobj_create_service("agent_link_stamps", "C_AGENT_LINK", {}, yuno);
+        gobj_write_attr(real, "iev", iev);
+        gobj_send_event(real, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "",
+            data: ["UUID:uuid-1 (yuneta_agent,7.33.0),  HOSTNAME:'node_1',  OS:''"],
+            __md_iev__: {command_stack: [{command: "list-agents", kw: {}}]}
+        }, iev);
+
+        const a = adapter("s1", {link_svc: real});
+        gobj_command(a, "nodes", {topic_name: "users"}, view);
+        const req = sent.find((x) => x.command === "command-agent");
+
+        function stamped(id)
+        {
+            const kw = {result: 0, data: [{id: id}], __md_iev__: JSON.parse(JSON.stringify(req.kw.__md_iev__))};
+            kw.__md_iev__.command_stack = [{command: "command-yuno", kw: {}}];
+            kw.__md_iev__.cc_answered_by = {id: id, host: "node_1"};
+            gobj_send_event(a, "EV_MT_COMMAND_ANSWER", kw, real);
+        }
+
+        stamped("uuid-9");
+        expect(answers).toEqual([]);
+        expect(warnings().filter((w) => w.includes("uuid-9")).length).toBe(1);
+
+        stamped("uuid-1");
+        expect(answers.length).toBe(1);
+        expect(answers[0].data).toEqual([{id: "uuid-1"}]);
+        expect(errors()).toEqual([]);
     });
 });
