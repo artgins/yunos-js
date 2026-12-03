@@ -33,7 +33,7 @@ the JS yunos — the most active-changing layer — evolve on their own line.
   window of a yuno of another node, and could answer a control step (start, stop, restart,
   the switch of a yuno) of a yuno of another node, so the control went on or failed on its
   word. Now a tree takes an answer only from the node of its own yuno, and a step or a reset
-  only from its own node and yuno, once.
+  (whose answer is a stats answer) only from its own node and yuno, once.
 - gui_agent README: the host of an `agent_url` is the hostname or the address that the node
   had when it was accepted, never a loopback host or an `xn--` label. A node accepted by an
   earlier control center has neither until an operator runs `accept-hostname`.
