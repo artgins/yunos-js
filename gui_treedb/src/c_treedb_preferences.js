@@ -186,17 +186,10 @@ function build_live_max_field(gobj)
                    "aria-label": t("rows per live card"),
                    "data-i18n-aria-label": "rows per live card",
                    style: "max-width:9rem;"}]);
+    /*  The callback only makes the event: the work is the action's
+     *  (ac_set_live_max), where the `machine` trace sees it.  */
     $input.addEventListener("change", () => {
-        let cfg = gobj_find_service("treedb_config", false);
-        if(!cfg) {
-            log_error(`${GCLASS_NAME}: treedb_config service not found`);
-            return;
-        }
-        gobj_send_event(cfg, "EV_SET_LIVE_MAX", {live_max: $input.value}, gobj);
-        /*  Echo back what was STORED: the value is clamped, so a typed
-         *  1000000 must not keep showing 1000000 in the field. The send is
-         *  synchronous, so the clamped value is already persisted here.  */
-        $input.value = String(treedb_config_get_live_max(cfg));
+        gobj_send_event(gobj, "EV_SET_LIVE_MAX", {live_max: $input.value}, gobj);
     });
 
     return ["div", {class: "PREF_BOX PREFERENCES_LIVE box", style: "max-width:540px;"},
@@ -260,6 +253,33 @@ function ac_set_preference(gobj, event, kw, src)
 }
 
 /***************************************************************
+ *  EV_SET_LIVE_MAX {live_max}: a value typed in the live buffer box.
+ *  C_TREEDB_CONFIG stores it, clamped, and the box shows what was
+ *  STORED: a typed 1000000 must not stay in the box. The send is
+ *  synchronous, so the clamped value is stored by then.
+ *
+ *  Up to gui_treedb 1.5.2 the DOM callback did this itself.
+ ***************************************************************/
+function ac_set_live_max(gobj, event, kw, src)
+{
+    let config = gobj_find_service("treedb_config", false);
+    if(!config) {
+        log_error(`${GCLASS_NAME}: treedb_config service not found`);
+        return -1;
+    }
+    gobj_send_event(config, "EV_SET_LIVE_MAX", {live_max: kw.live_max}, gobj);
+
+    let $container = gobj_read_attr(gobj, "$container");
+    let $input = $container ? $container.querySelector(".PREFERENCES_LIVE_MAX") : null;
+    if(!$input) {
+        log_error(`${GCLASS_NAME}: no live buffer box to show the stored value`);
+        return -1;
+    }
+    $input.value = String(treedb_config_get_live_max(config));
+    return 0;
+}
+
+/***************************************************************
  *  The language (EV_LANGUAGE_CHANGED) or the theme (EV_THEME) changed
  *  from the toolbar while the page is open.
  ***************************************************************/
@@ -300,6 +320,7 @@ function create_gclass(gclass_name)
             ["EV_SET_THEME",            ac_set_preference,      null],
             ["EV_SET_LANGUAGE",         ac_set_preference,      null],
             ["EV_SET_NAV_MODE",         ac_set_preference,      null],
+            ["EV_SET_LIVE_MAX",         ac_set_live_max,        null],
             ["EV_LANGUAGE_CHANGED",     ac_language_changed,    null],
             ["EV_THEME",                ac_language_changed,    null]
         ]]
@@ -312,6 +333,7 @@ function create_gclass(gclass_name)
         ["EV_SET_THEME",            0],
         ["EV_SET_LANGUAGE",         0],
         ["EV_SET_NAV_MODE",         0],
+        ["EV_SET_LIVE_MAX",         0],
         ["EV_LANGUAGE_CHANGED",     0],
         ["EV_THEME",                0]
     ];
