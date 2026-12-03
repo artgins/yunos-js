@@ -353,6 +353,21 @@ has to be in its authz, and its port 1993 must serve a certificate the
 BROWSER trusts — `agent.example.com` with a public CA does; an agent still serving the
 self-signed `yuneta_agent.yuneta.io` cannot be reached from a browser.
 
+The control center decides which `agent_url` a saved scenario can have. Each
+operator who opens the scenario sends the access token to that url. A control
+center after 7.32.13 saves an `agent_url` only when its host is a host of a
+node that it accepted: the hostname of the node, or the address that its agent
+connects from. A user with the permission `scenario-any-agent-url` saves any
+url. The validator of the editor accepts any `ws://` or `wss://` url. When the
+control center refuses the save, the editor shows its comment:
+
+```
+controlcenter^cc: scenario 't2': agent_url host 'other.example.com' is no node accepted here (its hostname or its address): saving it needs 'scenario-any-agent-url'
+```
+
+A scenario kept only in the browser (a control center without scenarios) is
+not checked: it connects with the token of the user who wrote it.
+
 **Each reading** is a `list-yunos` plus, per yuno, two `stats-yuno`: one with
 `service=__yuno__` for its `cpu` (the yuno computes it every second, % of one
 core) and one to its own service for the message counters. `service` travels
