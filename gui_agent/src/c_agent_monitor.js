@@ -143,6 +143,9 @@
  *      is one whose key now names another yuno (another node, id or
  *      service, or another agent or control center): its commands
  *      would reach the wrong yuno, and a trace set there is saved.
+ *      An answer reaches a tree only from the node of the tree's own
+ *      yuno: the node that the answer names is the one whose stamp was
+ *      checked, and a node names itself and any key it likes.
  *
  *      RATES. A yuno's own `rxMsgsec`/`txMsgsec` is used when its service
  *      reports one (an application service -- its gates, the
@@ -2846,7 +2849,12 @@ function cc_run_answer(gobj, kw, failed)
  *  A control: its phases, each waiting for all its answers.
  *
  *  c = {control, seq, phase, pending, deadline, running, ok,
- *       text (data, not translated) | text_key, outputs, by_cc}
+ *       text (data, not translated) | text_key, outputs, by_cc,
+ *       waiting: [{node, key}] the steps of the phase not answered yet}
+ *
+ *  A step is answered only by its own pair (node, key): the node that
+ *  an answer names is the one whose stamp was checked, and a node
+ *  names itself and any key it likes.
  ***************************************************************/
 function control_md(c)
 {
@@ -2870,6 +2878,7 @@ function control_phase(gobj, phase)
         priv.rows = [];
         gobj_start_charts(gobj);
         c.pending = priv.scenario.yunos.length;
+        c.waiting = priv.scenario.yunos.map((y) => ({node: y.node || "", key: y.key}));
         for(let y of priv.scenario.yunos) {
             send_request(gobj, lines.reset(y), "reset", y.key, y.node || "", control_md(c));
         }
@@ -2881,6 +2890,7 @@ function control_phase(gobj, phase)
     }
     if(c.by_cc) {
         c.pending = 1;
+        c.waiting = [];
         /*  The control center runs the steps one by one, each with its
          *  own deadline: give it the time of all of them.  */
         c.deadline = performance.now() + CONTROL_PHASE_MS * (control_steps(gobj, c, phase).length + 1);
@@ -2898,6 +2908,7 @@ function control_phase(gobj, phase)
     }
     let steps = control_steps(gobj, c, phase);
     c.pending = steps.length;
+    c.waiting = steps.map((st) => ({node: st.node || "", key: st.key || ""}));
     for(let st of steps) {
         send_request(gobj, st.line, "control", st.key, st.node, control_md(c));
     }
@@ -2966,9 +2977,11 @@ function control_interrupted(gobj)
  *  One answer of the control in flight (a step, a reset, a run of
  *  the control center). A reset that fails does not end a restart --
  *  a yuno that is not running has no counters to zero; anything
- *  else that fails ends the control after its phase.
+ *  else that fails ends the control after its phase. `step` is the
+ *  pair {node, key} that a step or a reset answers (none: a run of
+ *  the control center): only a pair still waited for is taken.
  ***************************************************************/
-function control_answered(gobj, kw, failed, outputs)
+function control_answered(gobj, kw, failed, outputs, step)
 {
     let priv = gobj.priv;
     let c = priv.control;
@@ -2979,6 +2992,15 @@ function control_answered(gobj, kw, failed, outputs)
         log_warning(`${gobj_short_name(gobj)}: answer of a control no longer waited for ` +
             `(${control}, ${phase})`);
         return 0;
+    }
+    if(step) {
+        let i = (c.waiting || []).findIndex((w) => w.node === step.node && w.key === step.key);
+        if(i < 0) {
+            log_warning(`${gobj_short_name(gobj)}: an answer of '${step.node}' for '${step.key}' ` +
+                `not awaited by the control '${control}' (${phase}): dropped`);
+            return 0;
+        }
+        c.waiting.splice(i, 1);
     }
     for(let o of outputs) {
         c.outputs.push(o);
@@ -3256,7 +3278,8 @@ function ac_mt_command_answer(gobj, event, kw, src)
             return 0;
         }
         return control_answered(gobj, kw, failed_,
-            [{yuno: a.key, result: kw.result, comment: kw.comment, data: kw.data}]);
+            [{yuno: a.key, result: kw.result, comment: kw.comment, data: kw.data}],
+            {node: a.node, key: a.key});
     }
     if(kind === "ytree") {
         /*  To the gobj tree of that yuno while its window is open, in any
@@ -3266,8 +3289,15 @@ function ac_mt_command_answer(gobj, event, kw, src)
         if(!child || (a.ack && !failed_)) {
             return 0;   /*  closed meanwhile, or the control center's dispatch ack  */
         }
-        if(msg_iev_read_key(kw, "ytree_yuno") !== pause_id(gobj_read_attr(child, "yuno") || {})) {
+        let own = gobj_read_attr(child, "yuno") || {};
+        if(msg_iev_read_key(kw, "ytree_yuno") !== pause_id(own)) {
             return 0;   /*  asked by a tree of another yuno that had this key  */
+        }
+        if((own.node || "") !== a.node) {
+            /*  The node named is the one whose stamp was checked  */
+            log_warning(`${gobj_short_name(gobj)}: an answer of '${a.node}' for the gobj tree ` +
+                `of '${a.key}' (on '${own.node || ""}'): dropped`);
+            return 0;
         }
         gobj_send_event(child, "EV_YUNO_TREE_ANSWER", {
             what:    msg_iev_read_key(kw, "ytree_what") || "",

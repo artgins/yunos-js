@@ -1176,6 +1176,114 @@ describe("an answer of a node with the keys of a request to the control center",
     });
 });
 
+/*  An answer of a node that names ITSELF (its stamp is right for its
+ *  name), but the key of a yuno of another node: up to gui_agent 1.5.9
+ *  the gobj tree of that yuno took it (its window showed what the node
+ *  wrote), and a control step of that yuno took it as its answer (the
+ *  control went on, or failed, on the word of another node). Through
+ *  the REAL C_AGENT_LINK, which learns where each request went.  */
+describe("an answer of a node, for a yuno of another node", () => {
+    const TWO = {
+        id: "two", description: "a gate on node-a, another on node-b",
+        yunos: [{key: "ga", id: "7601", node: "node-a"}, {key: "gb", id: "7602", node: "node-b"}],
+        links: [],
+        actions: {start: [{yuno: "gb", command: "set-clients clients=1"}]}
+    };
+    const BY_A = {id: "uuid-a", host: "node-a"};
+    const BY_B = {id: "uuid-b", host: "node-b"};
+    const TREE = {"C_YUNO^gb": {gclass: "C_YUNO", name: "gb", fullname: "C_YUNO^gb",
+                                gobj_trace_level: [], children: {}}};
+
+    function live_view(scenario)
+    {
+        const transport = gobj_read_attr(link, "iev");
+        const cc = gobj_create_service(`cc_link_${++n_views}`, "C_AGENT_LINK", {}, yuno);
+        gobj_write_attr(cc, "iev", transport);
+        const mon = gobj_create(`monitor_${++n_views}`, "C_AGENT_MONITOR", {}, host);
+        gobj_write_attr(mon, "cc_link_svc", cc);
+        gobj_start(mon);
+        agent_config_set_monitor(config, {scenario: validate_scenario(scenario).scenario, source: "local"});
+        return {mon, cc, transport};
+    }
+
+    /*  The control center sent a request of `node` to the node `uuid`  */
+    function dispatched(v, node, uuid)
+    {
+        gobj_send_event(v.cc, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "Command sent to 1 nodes",
+            data: {agent_id: node, id: uuid, host: node},
+            __md_iev__: {command_stack: [{command: "command-agent", kw: {}}]}
+        }, v.transport);
+    }
+
+    /*  The answer of `req` that the node of the stamp `by` gives, with
+     *  the keys `md` over those of the request  */
+    function from_node(v, req, by, md, data)
+    {
+        gobj_send_event(v.cc, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "", data: data === undefined ? null : data,
+            __md_iev__: Object.assign({}, req.kw.__md_iev__, {
+                command_stack: [{command: "command-agent", kw: {}}],
+                cc_answered_by: by
+            }, md || {})
+        }, v.transport);
+    }
+
+    test("is not painted in the gobj tree of a yuno of the other node", () => {
+        const v = live_view(TWO);
+        dispatched(v, "node-a", "uuid-a");
+        sent.length = 0;
+        gobj_send_event(v.mon, "EV_OPEN_YUNO_TREE", {key: "gb"}, v.mon);
+        const reqs = find("command-agent").filter((r) => /service=__yuno__ command=/.test(r.kw.cmd2agent));
+        expect(reqs.map((r) => r.kw.agent_id)).toEqual(["node-b", "node-b", "node-b"]);
+        const [tree, gon, glon] = reqs;
+        tree_double.got.length = 0;
+        logged.length = 0;
+
+        /*  node-a: its own name, the key and the tree of node-b's yuno  */
+        from_node(v, tree, BY_A, {monitor_node: "node-a"}, TREE);
+        from_node(v, gon, BY_A, {monitor_node: "node-a"}, []);
+        from_node(v, glon, BY_A, {monitor_node: "node-a"}, []);
+        expect(tree_double.got).toEqual([]);
+        expect(warnings().filter((w) => /tree of 'gb'/.test(w)).length).toBe(3);
+
+        /*  node-b's own answers are its tree  */
+        dispatched(v, "node-b", "uuid-b");
+        from_node(v, tree, BY_B, {}, TREE);
+        from_node(v, gon, BY_B, {}, []);
+        from_node(v, glon, BY_B, {}, []);
+        expect(tree_double.got.map((g) => g.event)).toEqual(["EV_LOAD_TREE"]);
+        expect(errors()).toEqual([]);
+    });
+
+    test("does not answer a control step of a yuno of the other node", () => {
+        const v = live_view(TWO);
+        dispatched(v, "node-a", "uuid-a");
+        sent.length = 0;
+        gobj_send_event(v.mon, "EV_TEST_CONFIRMED", {control: "start"}, v.mon);
+        const step = find("command-agent").filter((r) => /set-clients/.test(r.kw.cmd2agent)).pop();
+        expect(step.kw.agent_id).toBe("node-b");
+        expect(v.mon.priv.control.running).toBe(true);
+        logged.length = 0;
+
+        /*  node-a, with the seq and the phase of the control  */
+        from_node(v, step, BY_A, {monitor_node: "node-a"});
+        expect(v.mon.priv.control.running).toBe(true);
+        expect(v.mon.priv.control.pending).toBe(1);
+        expect(warnings().filter((w) => /not awaited/.test(w)).length).toBe(1);
+
+        /*  node-b's answer is the step's  */
+        dispatched(v, "node-b", "uuid-b");
+        from_node(v, step, BY_B, {});
+        expect(v.mon.priv.control.running).toBe(false);
+        expect(v.mon.priv.control.ok).toBe(true);
+        /*  and once: the same answer again is waited for no more  */
+        from_node(v, step, BY_B, {});
+        expect(logged.some((l) => /no longer waited for/.test(l.msg))).toBe(true);
+        expect(errors()).toEqual([]);
+    });
+});
+
 describe("a scenario that is not the control center's", () => {
 
     test("is run from here: every step to its agent", () => {
