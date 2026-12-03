@@ -171,6 +171,57 @@ token of the user. Or its data was the permissions of the user, or the node
 list. With a control center before 7.33.0 nothing is stamped, and every answer
 is taken, as before.
 
+**A link takes events from its own transport only.** The console has two
+transports: the `C_IEVENT_CLI` of `agent_link` to the control center
+(`agent_iev`), and the one of `monitor_link` to the agent of a direct scenario
+(`monitor_iev-<n>`, see *Scenarios*). `C_IEVENT_CLI` gives a frame to the
+service that the frame names, whatever connection it came by, and the peer
+writes that name. The events of the two links are public, so each transport
+reaches the other link by its name. Up to 1.5.9 each link re-published such a
+frame to its panels as a frame of its own transport. So a node of the control
+center reached the live view of a direct scenario through `monitor_link`, and
+the direct agent reached the panels of `agent_link`. There an answer with no
+stamp passes as the answer of the control center, and a dispatch answer with no
+stamp teaches the link a node. Now `agent_link` and `monitor_link` take each event
+of a transport only when its `src` is their own `C_IEVENT_CLI` (their attribute
+`iev`). Both check the events of the session (`EV_ON_OPEN`, `EV_ON_CLOSE`,
+`EV_ON_OPEN_ERROR`, `EV_ON_ID_NAK`), the answers (`EV_MT_COMMAND_ANSWER`,
+`EV_MT_STATS_ANSWER`) and `EV_YUNO_STATS`. `agent_link` also checks
+`EV_TTY_OPEN`, `EV_TTY_DATA`, `EV_TTY_CLOSE`, `EV_PERMISSIONS_CHANGED` and
+`EV_SCENARIO_RUN_ENDED`. They drop the others with a WARNING, one a minute for
+each link, with the count of the drops:
+
+```
+C_AGENT_LINK^agent_link: EV_MT_COMMAND_ANSWER from 'C_IEVENT_CLI^monitor_iev-1', not from this link's transport (list-agents): dropped (1 since the last warning)
+C_MONITOR_LINK^monitor_link: EV_YUNO_STATS from 'C_IEVENT_CLI^agent_iev', not from this link's transport: dropped (1 since the last warning)
+```
+
+`monitor_link` defines its three public events in every state, so a frame
+that comes when it has no link is the same drop, not an *"Event NOT DEFINED in
+state"* ERROR. `src/c_agent_link.answered_by.wiring.test.js` and
+`src/c_monitor_link.bff.test.js` hold the rule. The views of Schemas get the
+same rule from gobj-ui (see *Schemas*).
+
+**The stack of an answer is the node's.** The control center relays the
+`__md_iev__` of an agent as it is, so a node writes the `command_stack` of its
+answer. Each panel reads the command of an answer with `answered_command(kw)`
+(`src/agent_helpers.js`). It gives the `command` of the top frame, or `""` when
+the stack is not there, is not a list, or its top frame has no `command` that
+is a text:
+
+```js
+answered_command({__md_iev__: {command_stack: [{command: "list-agents", kw: {}}]}});  // "list-agents"
+answered_command({__md_iev__: {command_stack: "list-agents"}});                     // ""
+answered_command({__md_iev__: {command_stack: [{command: 7}]}});                    // ""
+```
+
+Up to 1.5.9 the panels read it with `msg_iev_get_stack()` and `kw_get_str()`.
+Such a stack then logged an ERROR (*"kw must be list or dict"*, *"path MUST BE
+a json str"*) in each panel on the link, for each answer. `C_AGENT_TREEDB_LINK`
+puts the frame of its view on top of the stack before it gives the answer to
+the view. It first replaces a stack that is not a list with an empty one,
+because `msg_iev_push_stack()` adds nothing to a text or a number.
+
 A structured answer (a dict, or a list with no table schema) is shown in the
 lazy JSON viewer (`C_YUI_JSON`). An answer can carry `__collapsed__` stubs:
 `print-tranger expanded=1` of a `C_NODE` or a `C_TRANGER` collapses every list
@@ -337,10 +388,25 @@ a `test` block of one yuno — is read and turned into this one.
 `agent_url` (remote role `yuneta_agent`, service `agent`). The console's
 session is the BFF's httpOnly cookie, which never reaches another host, so the
 link asks the BFF for the access_token (`POST /auth/token`) and puts it in the
-identity card. **That needs `expose_access_token: true` on this plane's BFF**
-(`auth_bff` 1806 on `artgins.yunetacontrol.com` has it since config v3,
-2026-09-29); without it the view says so and does not connect. The request
-has the deadline of every call to the BFF (15 s, headers and body): a BFF that
+identity card. **That needs `expose_access_token: true` on this plane's BFF.**
+The option lets the page read the access token, so a BFF that serves gui_agent
+turns it on only when its operators use direct scenarios. Set it in the `kw` of
+the BFF's `C_AUTH_BFF`, together with the origin of the page:
+
+```json
+"expose_access_token": true,
+"allowed_origin":      "https://<host>"
+```
+
+The BFFs of the two planes in the table below have it off: `auth_bff` 1806
+since its config v5 (2026-12-03, it was on from v3, 2026-09-29), and
+`auth_bff` 1807 never sets it. So on these planes a direct scenario does not
+connect, and the rest of gui_agent works. Without the option the BFF answers
+`/auth/token` with `404 unknown_endpoint`, and the view says *"The login server
+does not hand the access token to this console (expose_access_token is off),
+so it cannot go to an agent directly"*.
+
+The request has the deadline of every call to the BFF (15 s, headers and body): a BFF that
 does not answer in time is said as unreachable, and the link does not wait
 for it. The token is renewed whenever the login rotates the cookies, and once
 after an identity NAK (an expired token); a second NAK in a row is a refusal of the user by
@@ -767,6 +833,27 @@ SAME adapter, mounted lazily on the first navigation to `edit` / `graph`: a
 second transport would mean a second answer stream to disambiguate. What is
 yuno-wide stays in the tab: discovery, Save, Apply and the pending-changes
 mark; a viewer SENDS a write up to it (`EV_RECORD_WRITTEN`).
+
+**A view takes what the backend says from its adapter only.** The three views
+of a treedb are named services (`treedb_view_<node>_<yuno>_<treedb>`,
+`treedb_graph_<…>`, `schema_editor_<…>`), and their answer and node events are
+public. So a node can address a view by its name, and the transport of
+`agent_link` gives it the frame directly, past the adapter. From the gobj-ui
+release that follows 7.32.17, each view takes `EV_MT_COMMAND_ANSWER` and the
+`EV_TREEDB_NODE_*` events only when their `src` is its `gobj_remote_yuno`,
+which here is the adapter: the adapter sends each answer and each echo as
+itself. The view drops a frame of another sender with a WARNING, one a minute
+for each view, with the count of the drops:
+
+```
+C_YUI_TREEDB_TOPICS^treedb_view_web-01_7601_treedb_x: EV_MT_COMMAND_ANSWER from 'C_IEVENT_CLI^agent_iev', which is not the transport of this view: dropped (1 since the last warning)
+```
+
+gobj-ui 7.32.17, which this console uses now, does not check it: there a node
+can paint its schema or its records in the view of another node. The rule
+comes when the range of `@yuneta/gobj-ui` moves past 7.32.17. gui_treedb has
+the same rule (its README, *A view takes what the backend says from its own
+connection only*).
 
 Two things the adapter learned from the editor, and both are scars of their own:
 
