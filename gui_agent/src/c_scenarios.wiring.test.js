@@ -1277,9 +1277,51 @@ describe("an answer of a node, for a yuno of another node", () => {
         from_node(v, step, BY_B, {});
         expect(v.mon.priv.control.running).toBe(false);
         expect(v.mon.priv.control.ok).toBe(true);
-        /*  and once: the same answer again is waited for no more  */
+        /*  The same answer after the control ended: no control waits.  */
         from_node(v, step, BY_B, {});
         expect(logged.some((l) => /no longer waited for/.test(l.msg))).toBe(true);
+        expect(errors()).toEqual([]);
+    });
+
+    /*  A step is answered once. In a phase with a step on each node, a
+     *  node that answers its own step twice does not answer the step of
+     *  the other node: up to gui_agent 1.5.9 the second answer counted as
+     *  the other step's, and the control ended on that node's word.  */
+    test("answers its own step once, not the step of the other node", () => {
+        const BOTH = {
+            id: "both", description: "a step on each node",
+            yunos: TWO.yunos,
+            links: [],
+            actions: {start: [
+                {yuno: "ga", command: "set-clients clients=1"},
+                {yuno: "gb", command: "set-clients clients=2"}
+            ]}
+        };
+        const v = live_view(BOTH);
+        dispatched(v, "node-a", "uuid-a");
+        dispatched(v, "node-b", "uuid-b");
+        sent.length = 0;
+        gobj_send_event(v.mon, "EV_TEST_CONFIRMED", {control: "start"}, v.mon);
+        const steps = find("command-agent").filter((r) => /set-clients/.test(r.kw.cmd2agent));
+        expect(steps.map((r) => r.kw.agent_id)).toEqual(["node-a", "node-b"]);
+        const [step_a, step_b] = steps;
+        expect(v.mon.priv.control.pending).toBe(2);
+        logged.length = 0;
+
+        /*  node-b answers its step, and then the same answer again  */
+        from_node(v, step_b, BY_B, {});
+        expect(v.mon.priv.control.running).toBe(true);
+        expect(v.mon.priv.control.pending).toBe(1);
+        from_node(v, step_b, BY_B, {});
+        expect(v.mon.priv.control.running).toBe(true);
+        expect(v.mon.priv.control.pending).toBe(1);
+        expect(warnings().filter((w) => /an answer of 'node-b' for 'gb' not awaited/.test(w)).length)
+            .toBe(1);
+
+        /*  node-a's answer ends the phase  */
+        from_node(v, step_a, BY_A, {});
+        expect(v.mon.priv.control.running).toBe(false);
+        expect(v.mon.priv.control.ok).toBe(true);
         expect(errors()).toEqual([]);
     });
 });
