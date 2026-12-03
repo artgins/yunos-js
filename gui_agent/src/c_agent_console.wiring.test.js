@@ -51,7 +51,7 @@ const {
     SDATA, SDATA_END, data_type_t, event_flag_t,
     gclass_create,
     gobj_start_up, gobj_create_yuno, gobj_create, gobj_create_service,
-    gobj_start, gobj_send_event, gobj_change_state, gobj_write_attr,
+    gobj_start, gobj_send_event, gobj_change_state, gobj_write_attr, gobj_read_attr,
     register_c_timer,
     set_log_callback,
 } = await import("@yuneta/gobj-js");
@@ -346,7 +346,7 @@ describe("an answer stamped by the control center", () => {
             comment: "Command sent to 1 nodes",
             data: {agent_id: agent_id, id: uuid, host: agent_id},
             __md_iev__: {command_stack: [{command: "command-agent", kw: {}}]}
-        }, link);
+        }, gobj_read_attr(link, "iev"));
     }
 
     test("an answer of another node is dropped, said once per window", () => {

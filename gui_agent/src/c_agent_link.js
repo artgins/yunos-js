@@ -63,6 +63,17 @@
  *      user. With a control center before 7.33.0 nothing is stamped, and
  *      every answer is taken, as before.
  *
+ *      ONLY ITS OWN TRANSPORT. The answer events are public, because the
+ *      transport routes an inter-yuno answer to a service by its name.
+ *      So the transport of ANOTHER link -- the Monitor's direct link to
+ *      an agent (C_MONITOR_LINK) -- delivers here whatever a node of it
+ *      addresses to "agent_link": an unstamped dispatch answer would
+ *      teach this link a node, an unstamped answer would pass as the
+ *      control center's own. Every event that comes from the transport
+ *      is taken only from this link's C_IEVENT_CLI (its `iev`); one of
+ *      another sender is dropped, with one WARNING per window and the
+ *      count. EV_REOPEN is the app's, not the transport's.
+ *
  *          Copyright (c) 2026, ArtGins.
  *          All Rights Reserved.
  ***********************************************************************/
@@ -81,9 +92,7 @@ import {
     gobj_current_state,
     gobj_short_name,
     log_warning,
-    msg_iev_get_stack,
     msg_iev_read_key,
-    kw_get_str,
 } from "@yuneta/gobj-js";
 
 import {deploy_info} from "./conf/deploy.js";
@@ -355,11 +364,10 @@ function say_drop(gobj, st, kind, panel, kw, text)
         return;
     }
     let stamp = msg_iev_read_key(kw, "cc_answered_by");
-    let stk = msg_iev_get_stack(gobj, kw, "command_stack", false);
     let by = {
         id:      stamped_node(kw) || "",
         host:    (stamp && typeof stamp.host === "string") ? stamp.host : "",
-        command: kw_get_str(gobj, stk, "command", "", 0)
+        command: command_of(kw)
     };
     log_warning(`${panel ? gobj_short_name(panel) : gobj_short_name(gobj)}: ${text(by)}: ` +
         `dropped (${d.n} since the last warning)`);
@@ -387,11 +395,41 @@ function learn_sent_to(gobj, kw)
             typeof d.id !== "string" || !d.id) {
         return;     /*  a control center before 7.33.0 says nothing  */
     }
-    let stk = msg_iev_get_stack(gobj, kw, "command_stack", false);
-    if(DISPATCH_COMMANDS.indexOf(kw_get_str(gobj, stk, "command", "", 0)) < 0) {
+    if(DISPATCH_COMMANDS.indexOf(command_of(kw)) < 0) {
         return;
     }
     answered_by_state(gobj).sent_to.set(d.agent_id, d.id);
+}
+
+/***************************************************************
+ *  The command on top of the stack of an answer, "" for none. Read
+ *  by shape: a stream frame has no stack, and a node writes the
+ *  stack of what it answers (a reader that requires a dict would log
+ *  an ERROR for each one).
+ ***************************************************************/
+function command_of(kw)
+{
+    let stk = msg_iev_read_key(kw, "command_stack");
+    let top = Array.isArray(stk) ? stk[0] : null;
+    return (top && typeof top === "object" && typeof top.command === "string") ? top.command : "";
+}
+
+/***************************************************************
+ *  Did `event` come from this link's own transport? `src` is who
+ *  sent it. Another sender -- the transport of another link, that
+ *  delivers here what a node addresses to this service by name -- is
+ *  dropped by the caller. Said in one WARNING per window, with the
+ *  count.
+ ***************************************************************/
+function from_its_transport(gobj, event, kw, src)
+{
+    if(src && src === gobj_read_attr(gobj, "iev")) {
+        return true;
+    }
+    say_drop(gobj, answered_by_state(gobj), "not_its_transport", null, kw,
+        (by) => `${event} from '${src ? gobj_short_name(src) : "?"}', not from this link's transport` +
+            (by.command ? ` (${by.command})` : ""));
+    return false;
 }
 
 /***************************************************************
@@ -466,6 +504,9 @@ function bubble(gobj, event, kw)
 
 function ac_on_open(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, kw, src)) {
+        return 0;
+    }
     /*  A new session: nothing of it is answered yet, and what the last
      *  one learned may name other nodes now.  */
     __answered_by__.delete(gobj);
@@ -474,27 +515,42 @@ function ac_on_open(gobj, event, kw, src)
 
 function ac_on_close(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, kw, src)) {
+        return 0;
+    }
     return bubble(gobj, "EV_ON_CLOSE", kw);
 }
 
 function ac_on_open_error(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, kw, src)) {
+        return 0;
+    }
     return bubble(gobj, "EV_ON_OPEN_ERROR", kw);
 }
 
 function ac_on_id_nak(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, kw, src)) {
+        return 0;
+    }
     return bubble(gobj, "EV_ON_ID_NAK", kw);
 }
 
 function ac_mt_command_answer(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, kw, src)) {
+        return 0;
+    }
     learn_sent_to(gobj, kw);
     return bubble(gobj, "EV_MT_COMMAND_ANSWER", kw);
 }
 
 function ac_mt_stats_answer(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, kw, src)) {
+        return 0;
+    }
     return bubble(gobj, "EV_MT_STATS_ANSWER", kw);
 }
 
@@ -507,16 +563,25 @@ function ac_mt_stats_answer(gobj, event, kw, src)
  ***************************************************************/
 function ac_tty_open(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, kw, src)) {
+        return 0;
+    }
     return bubble(gobj, "EV_TTY_OPEN", kw);
 }
 
 function ac_tty_close(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, kw, src)) {
+        return 0;
+    }
     return bubble(gobj, "EV_TTY_CLOSE", kw);
 }
 
 function ac_tty_data(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, kw, src)) {
+        return 0;
+    }
     return bubble(gobj, "EV_TTY_DATA", kw);
 }
 
@@ -526,16 +591,25 @@ function ac_tty_data(gobj, event, kw, src)
  ***************************************************************/
 function ac_yuno_stats(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, kw, src)) {
+        return 0;
+    }
     return bubble(gobj, "EV_YUNO_STATS", kw);
 }
 
 function ac_permissions_changed(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, kw, src)) {
+        return 0;
+    }
     return bubble(gobj, "EV_PERMISSIONS_CHANGED", kw);
 }
 
 function ac_run_ended(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, kw, src)) {
+        return 0;
+    }
     return bubble(gobj, "EV_SCENARIO_RUN_ENDED", kw);
 }
 
@@ -605,7 +679,9 @@ function create_gclass(gclass_name)
      *  The two answer events are ALSO public: inter-yuno replies from
      *  the agent are addressed to this named service ("agent_link"), so
      *  the iev's on_message can only route them here if they are public.
-     *  Output keeps the re-publish to the panels.
+     *  Public is also how the transport of ANOTHER link reaches them:
+     *  every action takes them only from this link's own transport
+     *  (from_its_transport()). Output keeps the re-publish to the panels.
      *---------------------------------------------*/
     const out = event_flag_t.EVF_OUTPUT_EVENT | event_flag_t.EVF_NO_WARN_SUBS;
     const answer = out | event_flag_t.EVF_PUBLIC_EVENT;

@@ -47,6 +47,16 @@
  *              PUBLIC: the agent addresses them to this service by name
  *              (EV_YUNO_STATS is what it pushes for a `watch-yuno-stats`).
  *
+ *      ONLY ITS OWN TRANSPORT. Public is also how the transport of
+ *      ANOTHER link reaches this service: a node of the control center
+ *      addresses "monitor_link" by name, and its answer would be taken as
+ *      the direct agent's. Every event that comes from a transport is
+ *      taken only from this link's C_IEVENT_CLI (its `iev`); one of
+ *      another sender is dropped, with one WARNING per window and the
+ *      count. The three public events are defined in every state, so
+ *      one that arrives with no link is that drop too, not an "Event NOT
+ *      DEFINED in state" ERROR for each frame.
+ *
  *          Copyright (c) 2026, ArtGins.
  *          All Rights Reserved.
  ***********************************************************************/
@@ -90,6 +100,10 @@ import {post_bff} from "./c_agent_login.js";
  ***************************************************************/
 const GCLASS_NAME = "C_MONITOR_LINK";
 
+/*  The events of another sender are said once per window, with how
+ *  many, not once per frame: a watch pushes several a second.  */
+const DROPS_WINDOW_MS = 60 * 1000;
+
 /***************************************************************
  *              Data
  ***************************************************************/
@@ -106,6 +120,8 @@ let PRIVATE_DATA = {
     nak_retry:  false,  /*  a NAK already asked for a fresh token  */
     seq:        0,      /*  name of the next transport  */
     login_watched: false, /*  subscribed to the login's cookie refreshes  */
+    drops:      0,      /*  events of another sender dropped since the last warning  */
+    drops_at:   -Infinity, /*  performance.now() of that warning  */
 };
 
 let __gclass__ = null;
@@ -249,10 +265,13 @@ function open_link(gobj)
 }
 
 /***************************************************************
- *  Tear down the transport, if any.
+ *  Tear down the transport, if any. The drops said of it go with
+ *  it: the next one is said at once.
  ***************************************************************/
 function close_link(gobj)
 {
+    gobj.priv.drops = 0;
+    gobj.priv.drops_at = -Infinity;
     let iev = gobj_read_attr(gobj, "iev");
     if(iev) {
         gobj_write_attr(gobj, "iev", null);
@@ -288,6 +307,31 @@ function bubble(gobj, event, kw)
 {
     gobj_publish_event(gobj, event, kw || {});
     return 0;
+}
+
+/***************************************************************
+ *  Did `event` come from this link's own transport? `src` is who
+ *  sent it. Another sender -- the transport of another link, that
+ *  delivers here what a node addresses to this service by name -- is
+ *  dropped by the caller. Said in one WARNING per window, with the
+ *  count.
+ ***************************************************************/
+function from_its_transport(gobj, event, src)
+{
+    let priv = gobj.priv;
+    if(src && src === gobj_read_attr(gobj, "iev")) {
+        return true;
+    }
+    priv.drops++;
+    let now = performance.now();
+    if(now - priv.drops_at < DROPS_WINDOW_MS) {
+        return false;
+    }
+    log_warning(`${gobj_short_name(gobj)}: ${event} from '${src ? gobj_short_name(src) : "?"}', ` +
+        `not from this link's transport: dropped (${priv.drops} since the last warning)`);
+    priv.drops_at = now;
+    priv.drops = 0;
+    return false;
 }
 
 
@@ -426,17 +470,26 @@ function ac_login_refreshed(gobj, event, kw, src)
 
 function ac_on_open(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, src)) {
+        return 0;
+    }
     gobj.priv.nak_retry = false;
     return bubble(gobj, "EV_ON_OPEN", kw);
 }
 
 function ac_on_close(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, src)) {
+        return 0;
+    }
     return bubble(gobj, "EV_ON_CLOSE", kw);
 }
 
 function ac_on_open_error(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, src)) {
+        return 0;
+    }
     return bubble(gobj, "EV_ON_OPEN_ERROR", kw);
 }
 
@@ -448,6 +501,9 @@ function ac_on_open_error(gobj, event, kw, src)
 function ac_on_id_nak(gobj, event, kw, src)
 {
     let priv = gobj.priv;
+    if(!from_its_transport(gobj, event, src)) {
+        return 0;
+    }
     let comment = (kw && kw.comment) || "";
     if(!priv.nak_retry) {
         priv.nak_retry = true;
@@ -491,16 +547,25 @@ function ac_send_stats(gobj, event, kw, src)
 
 function ac_mt_command_answer(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, src)) {
+        return 0;
+    }
     return bubble(gobj, "EV_MT_COMMAND_ANSWER", kw);
 }
 
 function ac_mt_stats_answer(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, src)) {
+        return 0;
+    }
     return bubble(gobj, "EV_MT_STATS_ANSWER", kw);
 }
 
 function ac_yuno_stats(gobj, event, kw, src)
 {
+    if(!from_its_transport(gobj, event, src)) {
+        return 0;
+    }
     return bubble(gobj, "EV_YUNO_STATS", kw);
 }
 
@@ -529,9 +594,13 @@ function create_gclass(gclass_name)
 
     /*---------------------------------------------*
      *          States
-     *  The state changes BEFORE the action runs, so the close of a
-     *  deliberate disconnect (C_IEVENT_CLI delivers it while being
-     *  stopped) arrives in ST_IDLE and is reported from there.
+     *  The state changes BEFORE the action runs. A deliberate
+     *  disconnect stops and destroys its transport in the same turn
+     *  (close_link()), and C_IEVENT_CLI delivers no close of a
+     *  destroyed gobj: what arrives with no link (ST_IDLE,
+     *  ST_FETCHING) comes from another sender. So the three public
+     *  events are in every state too, and their action drops them
+     *  (from_its_transport()).
      *---------------------------------------------*/
     const states = [
         ["ST_IDLE", [
@@ -539,14 +608,20 @@ function create_gclass(gclass_name)
             ["EV_DISCONNECT",           ac_disconnect,          null],
             ["EV_TOKEN_FETCHED",        ac_token_late,          null],
             ["EV_DROP_LINK",            ac_drop_link,           null],
-            ["EV_ON_CLOSE",             ac_on_close,            null]
+            ["EV_ON_CLOSE",             ac_on_close,            null],
+            ["EV_MT_COMMAND_ANSWER",    ac_mt_command_answer,   null],
+            ["EV_MT_STATS_ANSWER",      ac_mt_stats_answer,     null],
+            ["EV_YUNO_STATS",           ac_yuno_stats,          null]
         ]],
         ["ST_FETCHING", [
             ["EV_CONNECT",              ac_connect,             null],
             ["EV_DISCONNECT",           ac_disconnect,          "ST_IDLE"],
             ["EV_TOKEN_FETCHED",        ac_token_for_link,      null],
             ["EV_DROP_LINK",            ac_drop_link,           null],
-            ["EV_ON_CLOSE",             ac_on_close,            null]
+            ["EV_ON_CLOSE",             ac_on_close,            null],
+            ["EV_MT_COMMAND_ANSWER",    ac_mt_command_answer,   null],
+            ["EV_MT_STATS_ANSWER",      ac_mt_stats_answer,     null],
+            ["EV_YUNO_STATS",           ac_yuno_stats,          null]
         ]],
         ["ST_LINKED", [
             ["EV_CONNECT",              ac_connect,             "ST_FETCHING"],

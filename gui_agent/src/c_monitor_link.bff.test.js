@@ -22,6 +22,13 @@
  *      when it is refused, not when the drop lands: a refresh in between
  *      has nothing to renew, and ST_IDLE does not declare it.
  *
+ *      What the transport hands the link is taken only from ITS
+ *      transport: the answer events are public, so the transport of the
+ *      control center's link delivers to "monitor_link" whatever a node
+ *      of it addresses there. Up to gui_agent 1.5.9 the link re-published
+ *      it as the direct agent's, and with no link it was "Event NOT
+ *      DEFINED in state", an ERROR for every frame.
+ *
  *          Copyright (c) 2026, ArtGins.
  *          All Rights Reserved.
  ***********************************************************************/
@@ -60,6 +67,7 @@ const later = [];          /*  when not null: each request waits here for give(t
 let answer_later = false;
 let link = null;
 let login = null;
+let other = null;          /*  the transport of another link  */
 
 function abort_error()
 {
@@ -170,6 +178,7 @@ beforeAll(() => {
     const sink = gobj_create_service("sink", "C_TEST_SINK", {}, yuno);
     link = gobj_create_service("monitor_link", "C_MONITOR_LINK", {subscriber: sink}, yuno);
     gobj_start(link);
+    other = gobj_create_service("agent_iev", "C_TEST_YUNO", {}, yuno);
 });
 
 afterAll(() => {
@@ -414,6 +423,73 @@ describe("C_MONITOR_LINK: the drop of a link refused twice", () => {
         expect(gobj_read_attr(gobj_read_attr(link, "iev"), "jwt")).toBe("token-4");
         expect(logged.filter((l) => l.msg.includes("NOT DEFINED"))).toEqual([]);
 
+        gobj_send_event(link, "EV_DISCONNECT", {}, link);
+        answer_later = false;
+    });
+});
+
+describe("C_MONITOR_LINK: only what its own transport hands it", () => {
+    const TRANSPORT_EVENTS = [
+        "EV_MT_COMMAND_ANSWER", "EV_MT_STATS_ANSWER", "EV_YUNO_STATS",
+        "EV_ON_OPEN", "EV_ON_CLOSE", "EV_ON_OPEN_ERROR", "EV_ON_ID_NAK"
+    ];
+    const ANSWER = {
+        result: 0, comment: "", data: [],
+        __md_iev__: {command_stack: [{command: "list-yunos", kw: {}}], monitor_kind: "yunos"}
+    };
+    const foreign = () => logged.filter((l) => l.level === "warning" &&
+        /not from this link's transport/.test(l.msg));
+
+    test("in session, an answer of another transport is dropped; its own is re-published", async () => {
+        heard.length = 0;
+        logged.length = 0;
+        answer_later = true;
+        later.length = 0;
+
+        gobj_send_event(link, "EV_CONNECT", {url: "wss://node-a:1993"}, link);
+        later[0]("token-1");
+        await pass_time(10);
+        expect(gobj_current_state(link)).toBe("ST_LINKED");
+        const own = gobj_read_attr(link, "iev");
+
+        for(const ev of TRANSPORT_EVENTS) {
+            gobj_send_event(link, ev, ev === "EV_MT_COMMAND_ANSWER" ? ANSWER : {}, other);
+        }
+        expect(heard).toEqual([]);
+        expect(later.length).toBe(1);       /*  the NAK of another asked no token  */
+        expect(foreign().length).toBe(1);
+        expect(foreign()[0].msg).toMatch(/agent_iev/);
+        expect(gobj_current_state(link)).toBe("ST_LINKED");
+
+        gobj_send_event(link, "EV_MT_COMMAND_ANSWER", ANSWER, own);
+        expect(heard.map((h) => h.event)).toEqual(["EV_MT_COMMAND_ANSWER"]);
+        expect(logged.filter((l) => l.level === "error")).toEqual([]);
+
+        gobj_send_event(link, "EV_DISCONNECT", {}, link);
+        answer_later = false;
+    });
+
+    test("with no link, an answer addressed to it is dropped with a warning, not an error", async () => {
+        gobj_send_event(link, "EV_DISCONNECT", {}, link);
+        heard.length = 0;
+        logged.length = 0;
+        expect(gobj_current_state(link)).toBe("ST_IDLE");
+        for(const ev of ["EV_MT_COMMAND_ANSWER", "EV_MT_STATS_ANSWER", "EV_YUNO_STATS"]) {
+            gobj_send_event(link, ev, ANSWER, other);
+        }
+        expect(heard).toEqual([]);
+        expect(logged.filter((l) => l.level === "error")).toEqual([]);
+        expect(foreign().length).toBe(1);
+
+        /*  and while it asks for its token  */
+        answer_later = true;
+        later.length = 0;
+        logged.length = 0;
+        gobj_send_event(link, "EV_CONNECT", {url: "wss://node-a:1993"}, link);
+        expect(gobj_current_state(link)).toBe("ST_FETCHING");
+        gobj_send_event(link, "EV_YUNO_STATS", {}, other);
+        expect(heard).toEqual([]);
+        expect(logged.filter((l) => l.level === "error")).toEqual([]);
         gobj_send_event(link, "EV_DISCONNECT", {}, link);
         answer_later = false;
     });

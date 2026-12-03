@@ -15,6 +15,14 @@
  *      An answer with no stamp is the control center's own:
  *      agent_link_answer_is_cc_own() tells a panel that waits for one.
  *
+ *      Only what the link's own transport hands it is the control
+ *      center's: its answer events are public, so the transport of
+ *      another link (the Monitor's direct link to an agent) delivers to
+ *      "agent_link" whatever a node of it addresses there by name. Up to
+ *      gui_agent 1.5.9 the link re-published it to the panels; with the
+ *      stamps, an unstamped dispatch answer from there taught it a node,
+ *      and an unstamped answer passed as the control center's own.
+ *
  *      Until gui_agent 1.5.9 nothing looked at the stamp: a node that the
  *      client asked something could name another node in the keys that
  *      come back from it (console_node, monitor_node, a seq), and paint in
@@ -47,6 +55,15 @@ const {
 
 const logged = [];
 const sent = [];
+const heard = [];
+
+/*  Everything the link takes from its transport and re-publishes.  */
+const LINK_EVENTS = [
+    "EV_ON_OPEN", "EV_ON_CLOSE", "EV_ON_OPEN_ERROR", "EV_ON_ID_NAK",
+    "EV_MT_COMMAND_ANSWER", "EV_MT_STATS_ANSWER",
+    "EV_TTY_OPEN", "EV_TTY_CLOSE", "EV_TTY_DATA", "EV_YUNO_STATS",
+    "EV_PERMISSIONS_CHANGED", "EV_SCENARIO_RUN_ENDED"
+];
 
 function iev_command_parser(gobj, command, kw, src)
 {
@@ -65,6 +82,12 @@ beforeAll(() => {
     });
     register_c_agent_link();
     gclass_create("C_TEST_HOST", [], [["ST_IDLE", []]], {}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
+    /*  A panel: what the link re-publishes to it is kept.  */
+    gclass_create("C_TEST_PANEL", LINK_EVENTS.map((ev) => [ev, 0]),
+        [["ST_IDLE", LINK_EVENTS.map((ev) => [ev, (gobj, event, kw) => {
+            heard.push({event, kw});
+            return 0;
+        }, null])]], {}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
     gclass_create("C_TEST_IEV", [], [["ST_SESSION", []], ["ST_DISCONNECTED", []]],
         {mt_command_parser: iev_command_parser}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
     /*  The transport that a started link creates (open_link())  */
@@ -99,6 +122,7 @@ beforeAll(() => {
 beforeEach(() => {
     logged.length = 0;
     sent.length = 0;
+    heard.length = 0;
 });
 
 /*  A new link per test: what a link knows of the nodes and its windows
@@ -111,8 +135,8 @@ function new_link()
     return link;
 }
 
-/*  An answer of the control center, as the transport hands it to the
- *  link: `command` on top of its stack.  */
+/*  An answer of the control center, as the link's transport hands it
+ *  to the link: `command` on top of its stack.  */
 function cc_answer(link, command, data, extra_md, result)
 {
     gobj_send_event(link, "EV_MT_COMMAND_ANSWER", {
@@ -120,7 +144,7 @@ function cc_answer(link, command, data, extra_md, result)
         comment: "",
         data: data,
         __md_iev__: Object.assign({command_stack: [{command: command, kw: {}}]}, extra_md || {})
-    }, iev);
+    }, gobj_read_attr(link, "iev"));
 }
 
 /*  The control center's dispatch answer: it sent the request of
@@ -304,5 +328,90 @@ describe("agent_link_answer_is_cc_own", () => {
         expect(w[0]).toMatch(/uuid-a/);
         expect(w[0]).toMatch(/control center/);
         expect(errors()).toEqual([]);
+    });
+});
+
+describe("only what the link's own transport hands it", () => {
+    /*  The transport of another link: the Monitor's direct link to an
+     *  agent delivers to "agent_link" what a node of it addresses there.  */
+    let other = null;
+
+    function link_with_panel()
+    {
+        seq++;
+        const panel = gobj_create_service(`panel_${seq}`, "C_TEST_PANEL", {}, yuno);
+        const link = gobj_create_service(`agent_link_${seq}`, "C_AGENT_LINK", {subscriber: panel}, yuno);
+        gobj_write_attr(link, "iev", iev);
+        return link;
+    }
+
+    function dispatch_answer(link, src, agent_id, uuid)
+    {
+        gobj_send_event(link, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "Command sent to 1 nodes",
+            data: {agent_id: agent_id, id: uuid, host: agent_id},
+            __md_iev__: {command_stack: [{command: "command-agent", kw: {}}]}
+        }, src);
+    }
+
+    beforeAll(() => {
+        other = gobj_create_service("monitor_iev-1", "C_TEST_IEV", {}, yuno);
+    });
+
+    test("a dispatch answer from another transport teaches nothing and reaches no panel", () => {
+        const link = link_with_panel();
+        dispatch_answer(link, other, "web-02", "uuid-a");
+        expect(agent_link_answer_is_of_node(link, answer({id: "uuid-a"}), "web-02", link)).toBe(false);
+        expect(heard).toEqual([]);
+        const w = warnings().filter((m) => /not from this link's transport/.test(m));
+        expect(w.length).toBe(1);
+        expect(w[0]).toMatch(/EV_MT_COMMAND_ANSWER/);
+        expect(w[0]).toMatch(/monitor_iev-1/);
+        /*  The same from its own transport teaches, and is re-published  */
+        dispatch_answer(link, iev, "web-02", "uuid-b");
+        expect(agent_link_answer_is_of_node(link, answer({id: "uuid-b"}), "web-02", link)).toBe(true);
+        expect(heard.map((h) => h.event)).toEqual(["EV_MT_COMMAND_ANSWER"]);
+        expect(errors()).toEqual([]);
+    });
+
+    test("an answer with no stamp from another transport is not the control center's own", () => {
+        const link = link_with_panel();
+        const mine = {
+            result: 0, comment: "", data: {"command-agent": true},
+            __md_iev__: {command_stack: [{command: "my-permissions", kw: {}}]}
+        };
+        gobj_send_event(link, "EV_MT_COMMAND_ANSWER", mine, other);
+        gobj_send_event(link, "EV_PERMISSIONS_CHANGED", {}, other);
+        expect(heard).toEqual([]);
+        gobj_send_event(link, "EV_MT_COMMAND_ANSWER", mine, iev);
+        expect(heard.map((h) => h.event)).toEqual(["EV_MT_COMMAND_ANSWER"]);
+    });
+
+    test("every event of a transport: from another, dropped, said once per window with the count", () => {
+        const link = link_with_panel();
+        for(const ev of LINK_EVENTS) {
+            gobj_send_event(link, ev, {}, other);
+        }
+        expect(heard).toEqual([]);
+        expect(warnings().filter((m) => /not from this link's transport/.test(m)).length).toBe(1);
+        /*  Its own transport's, all re-published  */
+        for(const ev of LINK_EVENTS) {
+            gobj_send_event(link, ev, {}, iev);
+        }
+        expect(heard.map((h) => h.event)).toEqual(LINK_EVENTS);
+        expect(errors()).toEqual([]);
+    });
+
+    test("a frame of a stream of another node is dropped with a warning, never an error", () => {
+        const link = link_with_panel();
+        dispatch_answer(link, iev, "web-01", "uuid-a");
+        const frame = {data: {}, __md_iev__: {cc_answered_by: {id: "uuid-b", host: "web-02"}}};
+        expect(agent_link_answer_is_of_node(link, frame, "web-01", link)).toBe(false);
+        /*  A stack of a node, of any shape  */
+        const bad_stack = {data: {}, __md_iev__: {command_stack: [5], cc_answered_by: {id: "uuid-b"}}};
+        expect(agent_link_answer_is_of_node(link, bad_stack, "web-01", link)).toBe(false);
+        expect(agent_link_answer_is_cc_own(link, frame, link)).toBe(false);
+        expect(errors()).toEqual([]);
+        expect(warnings().filter((m) => /a stream/.test(m)).length).toBe(2);
     });
 });
