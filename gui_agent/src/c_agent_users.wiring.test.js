@@ -674,3 +674,24 @@ describe("an answer stamped by another node", () => {
         expect(errors()).toEqual([]);
     });
 });
+
+/*  Last in the file: it gives i18next the Spanish catalog.  */
+describe("the status filter of a table of users", () => {
+    /*  The status is searched from the start of each word: "Habilitado" is
+     *  inside "Deshabilitado", and a search of any part of the text (up to
+     *  gui_agent 1.5.9) could not isolate the enabled users.  */
+    test("isolates the enabled users in Spanish", async () => {
+        const {default: i18next} = await import("i18next");
+        await i18next.init({lng: "es", resources: {en, es}});
+        const v = ready_view();
+        const status = gobj_read_attr(v, "tabulator").options.columns.find((c) => c.field === "disabled");
+        const enabled = {id: "a", disabled: false};
+        const disabled = {id: "b", disabled: true, immutable: true};
+        expect(status.headerFilterFunc("habilitado", undefined, enabled)).toBe(true);
+        expect(status.headerFilterFunc("habilitado", undefined, disabled)).toBe(false);
+        expect(status.headerFilterFunc("DESHAB", undefined, disabled)).toBe(true);
+        expect(status.headerFilterFunc("proteg", undefined, disabled)).toBe(true);
+        expect(status.headerFilterFunc("", undefined, disabled)).toBe(true);
+        expect(errors()).toEqual([]);
+    });
+});

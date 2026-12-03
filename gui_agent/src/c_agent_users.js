@@ -120,7 +120,7 @@ import {
     agent_link_is_connected,
     agent_link_answer_is_of_node,
 } from "./c_agent_link.js";
-import {cmd2agent_service, esc} from "./agent_helpers.js";
+import {cmd2agent_service, esc, word_start_filter} from "./agent_helpers.js";
 import {
     AUTHZ_TREEDB,
     authz_service_of,
@@ -547,8 +547,9 @@ function make_columns(gobj)
             sorter: "alphanum", variableHeight: true, cssClass: "USERS_CELL_WRAP",
             formatter: (cell) =>
                 `<span class="USERS_NAME has-text-weight-semibold">${esc(cell.getValue())}</span>`},
+        /*  Each word from its start: "Habilitado" is inside "Deshabilitado"  */
         {title: t("status"), field: "disabled", widthGrow: 1, minWidth: 150, responsive: 1,
-            headerFilterFunc: yui_text_filter(status_text),
+            headerFilterFunc: word_start_filter(status_text),
             variableHeight: true, cssClass: "USERS_CELL_WRAP", formatter: status_formatter},
         {title: t("roles"), field: "roles", widthGrow: 2, minWidth: 150, responsive: 2,
             headerFilterFunc: yui_text_filter((r) => (r.roles || []).join(", ")),
@@ -722,7 +723,7 @@ function make_role_columns(gobj)
             variableHeight: true, cssClass: "USERS_CELL_WRAP"},
         {title: t("service"), field: "service", widthGrow: 1, minWidth: 150, responsive: 3},
         {title: t("status"), field: "disabled", widthGrow: 1, minWidth: 150, responsive: 4,
-            headerFilterFunc: yui_text_filter(role_status_text),
+            headerFilterFunc: word_start_filter(role_status_text),
             variableHeight: true, cssClass: "USERS_CELL_WRAP", formatter: status_formatter}
     ];
 }

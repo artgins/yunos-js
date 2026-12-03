@@ -33,6 +33,7 @@ import {
     cert_host_of_config,
     agent_endpoint_of_config,
     agent_endpoint_of_cert,
+    word_start_filter,
 } from "./agent_helpers.js";
 
 
@@ -538,5 +539,30 @@ describe("viewer_shell_config", () => {
         expect(app_config.toolbar.items.find((it) => it.id === "brand").action.route).toBe("/commands/nodes");
         expect(app_config.menu.primary.items.length).toBe(5);
         expect(app_config.shell.stages.main.default_route).toBe("/commands/node");
+    });
+});
+
+describe("word_start_filter: a column of states", () => {
+    const f = word_start_filter((d) => d.text);
+    const row = (text) => ({text: text});
+
+    test("a state inside another one is not found in it", () => {
+        expect(f("habilitado", undefined, row("Deshabilitado"))).toBe(false);
+        expect(f("habilitado", undefined, row("Habilitado Protegido"))).toBe(true);
+        expect(f("enabled", undefined, row("Disabled"))).toBe(false);
+    });
+
+    test("the start of any word, in any case", () => {
+        expect(f("PROT", undefined, row("Habilitado Protegido"))).toBe(true);
+        expect(f("tegido", undefined, row("Habilitado Protegido"))).toBe(false);
+    });
+
+    test("an empty term passes every row; a text that cannot be read, none", () => {
+        expect(f(" ", undefined, row("x"))).toBe(true);
+        expect(f(undefined, undefined, row("x"))).toBe(true);
+        const broken = word_start_filter(() => {
+            throw new Error("no");
+        });
+        expect(broken("x", undefined, {})).toBe(false);
     });
 });
