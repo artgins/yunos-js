@@ -9,9 +9,11 @@
  *      - The status column has a filter, like every column of data (the
  *        table rule of gobj-ui's README). The status is not in the row:
  *        the formatter asks the links for it, so the filter searches the
- *        words the cell shows. A status that changes asks the filter
- *        again, or a row that no longer says the term stays on screen.
- *        Up to gui_treedb 1.5.2 the column had no filter.
+ *        words the cell shows, each from its start ("connected" is inside
+ *        "disconnected"). A status that changes asks the filter again, or
+ *        a row that no longer says the term stays on screen, and repaints
+ *        its own row only. Up to gui_treedb 1.5.2 the column had no
+ *        filter.
  *      - "K to browse" over the table changes language: its word carries
  *        its key. Up to gui_treedb 1.5.2 it was one text, and it stayed
  *        in the language it was drawn in until the next reload.
@@ -40,6 +42,7 @@ vi.mock("tabulator-tables", () => {
             this.header_filters = {};
             this.filter_refreshes = 0;
             this.reformats = 0;
+            this.reformatted = [];
             tables.push(this);
         }
         on(ev, fn) {
@@ -59,11 +62,15 @@ vi.mock("tabulator-tables", () => {
             return this.data;
         }
         getRows() {
-            return this.data.map(() => ({
+            return this.data.map((d) => this.getRow(d.id));
+        }
+        getRow(id) {
+            return {
                 reformat: () => {
                     this.reformats++;
+                    this.reformatted.push(id);
                 },
-            }));
+            };
         }
         getHeaderFilterValue(field) {
             return this.header_filters[field] || "";
@@ -233,15 +240,39 @@ describe("the status column", () => {
         expect(status.headerFilterFunc("disconn", undefined, row("c1"))).toBe(false);
     });
 
-    test("a link going up or down asks the filter again when it filters", () => {
+    /*  "Connected" is inside "Disconnected", and "Conectado" inside
+     *  "Desconectado": a search of a part of the text could not isolate the
+     *  connected ones. The term is searched from the start of a word.  */
+    test("isolates the connected ones, in both languages", async () => {
+        const status = column("_status");
+        const text = (d) => status.formatter({getData: () => d});
+        expect(text(row("c1"))).toContain("Disconnected");
+        expect(status.headerFilterFunc("connected", undefined, row("c1"))).toBe(false);
+        expect(status.headerFilterFunc("Connecting", undefined, row("c2"))).toBe(true);
+        expect(status.headerFilterFunc("connected", undefined, row("c2"))).toBe(false);
+        expect(status.headerFilterFunc("conn", undefined, row("c2"))).toBe(true);
+        expect(status.headerFilterFunc("necting", undefined, row("c2"))).toBe(false);
+        expect(status.headerFilterFunc("  ", undefined, row("c1"))).toBe(true);
+
+        await i18next.changeLanguage("es");
+        gobj_publish_event(test_shell.shell, "EV_LANGUAGE_CHANGED", {});
+        const es_status = column("_status");
+        expect(es_status.headerFilterFunc("conectado", undefined, row("c1"))).toBe(false);
+        expect(es_status.headerFilterFunc("desconectado", undefined, row("c1"))).toBe(true);
+        expect(es_status.headerFilterFunc("conectando", undefined, row("c2"))).toBe(true);
+        expect(es_status.headerFilterFunc("conectado", undefined, row("c2"))).toBe(false);
+    });
+
+    test("a link going up or down repaints its row, and asks the filter again when it filters", () => {
         const links = gobj_find_service("treedb_links", true);
         gobj_send_event(view, "EV_ON_OPEN", {conn_id: "c2"}, links);
         expect(table().filter_refreshes).toBe(0);
-        expect(table().reformats).toBe(2);
+        expect(table().reformatted).toEqual(["c2"]);
 
         table().header_filters._status = "conn";
         gobj_send_event(view, "EV_ON_CLOSE", {conn_id: "c2"}, links);
         expect(table().filter_refreshes).toBe(1);
+        expect(table().reformatted).toEqual(["c2", "c2"]);
         expect(errors()).toEqual([]);
     });
 });

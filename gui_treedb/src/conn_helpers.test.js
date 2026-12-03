@@ -9,7 +9,8 @@
  ***********************************************************************/
 import { describe, test, expect } from "vitest";
 import {
-    conn_identity, plan_conn_import, conn_is_marked, conns_browse_state, open_error_detail
+    conn_identity, plan_conn_import, conn_is_marked, conns_browse_state, open_error_detail,
+    word_start_filter
 } from "./conn_helpers.js";
 
 const A = {url: "wss://a.example.com:1996", remote_yuno_service: "treedb"};
@@ -157,5 +158,35 @@ describe("what the note of a connection adds in brackets", () => {
 
     test("nothing, when there is nothing to add", () => {
         expect(open_error_detail({reason: "", code: 0}, t)).toBe("");
+    });
+});
+
+describe("a filter of states searches each word from its start", () => {
+    const f = word_start_filter((d) => d.text);
+    const row = (text) => ({text: text});
+
+    test("a state inside another one is not found in it", () => {
+        expect(f("connected", undefined, row("Disconnected"))).toBe(false);
+        expect(f("connected", undefined, row("Connected"))).toBe(true);
+        expect(f("conectado", undefined, row("Desconectado"))).toBe(false);
+        expect(f("habilitado", undefined, row("Deshabilitado"))).toBe(false);
+    });
+
+    test("the start of a word, in any case, and any word of the text", () => {
+        expect(f("CONN", undefined, row("Connecting\u2026"))).toBe(true);
+        expect(f("serv", undefined, row("Refreshing services\u2026"))).toBe(true);
+        expect(f("refreshing serv", undefined, row("Refreshing services\u2026"))).toBe(true);
+        expect(f("ices", undefined, row("Refreshing services\u2026"))).toBe(false);
+        expect(f("prot", undefined, row("Habilitado (protegido)"))).toBe(true);
+    });
+
+    test("an empty term passes every row; a text that cannot be read, none", () => {
+        expect(f("", undefined, row("x"))).toBe(true);
+        expect(f("  ", undefined, row("x"))).toBe(true);
+        expect(f(null, undefined, row("x"))).toBe(true);
+        const broken = word_start_filter(() => {
+            throw new Error("no");
+        });
+        expect(broken("x", undefined, {})).toBe(false);
     });
 });

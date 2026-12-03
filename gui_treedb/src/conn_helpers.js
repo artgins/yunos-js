@@ -170,4 +170,61 @@ function open_error_detail(open_error, t)
     return code ? `${t("code")} ${code}` : "";
 }
 
-export {conn_identity, plan_conn_import, conn_is_marked, conns_browse_state, open_error_detail};
+/***************************************************************
+ *  word_start_filter(text_of)
+ *
+ *      -> a header filter function of Tabulator (term, value, data)
+ *      for a column of STATES, whose cell shows `text_of(data)`.
+ *
+ *      A row passes when the term is empty, or when the text, from the
+ *      start of one of its words, begins with the term (case ignored).
+ *      A search of any part of the text (yui_text_filter) cannot tell
+ *      the states apart: "Connected" is inside "Disconnected", and
+ *      "Conectado" inside "Desconectado". From the start of a word,
+ *      "connected" finds only "Connected", and "conn" still finds
+ *      "Connected" and "Connecting...".
+ *
+ *          {field: "_status", headerFilterFunc: word_start_filter(status_text)}
+ ***************************************************************/
+function word_start_filter(text_of)
+{
+    return function(term, value, data) {
+        let needle = String(term ?? "").trim().toLowerCase();
+        if(!needle) {
+            return true;
+        }
+        let text = "";
+        try {
+            text = String(text_of(data) ?? "").toLowerCase();
+        } catch(e) {
+            text = "";
+        }
+        return text_has_word_start(text, needle);
+    };
+}
+
+/*  Does `needle` start at the start of a word of `text`? A word starts
+ *  where a letter or a digit follows anything else.  */
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+function text_has_word_start(text, needle)
+{
+    for(let i = 0; i < text.length; i++) {
+        if(i > 0 && WORD_CHAR.test(text[i - 1])) {
+            continue;
+        }
+        if(text.startsWith(needle, i)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+export {
+    conn_identity,
+    plan_conn_import,
+    conn_is_marked,
+    conns_browse_state,
+    open_error_detail,
+    word_start_filter,
+};

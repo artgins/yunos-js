@@ -78,7 +78,6 @@ import {yui_toolbar, yui_toolbar_icon} from "@yuneta/gobj-ui/src/yui_toolbar.js"
 import {
     yui_table_paging,
     yui_table_filters,
-    yui_text_filter,
     yui_table_wire,
 } from "@yuneta/gobj-ui/src/yui_table_standard.js";
 
@@ -93,7 +92,12 @@ import {
     treedb_links_is_scanning,
 } from "./c_treedb_links.js";
 
-import {plan_conn_import, conn_is_marked, conns_browse_state} from "./conn_helpers.js";
+import {
+    plan_conn_import,
+    conn_is_marked,
+    conns_browse_state,
+    word_start_filter,
+} from "./conn_helpers.js";
 
 
 /***************************************************************
@@ -936,12 +940,13 @@ function make_columns(gobj)
         {title: t("service"), field: "remote_yuno_service", editor: "input",
             minWidth: 120, widthGrow: 1},
         /*  The status is not in the row (the formatter asks the links
-         *  for it), so its filter searches the words the cell shows. A
-         *  link that goes up or down asks it again (refresh_status). Up
-         *  to gui_treedb 1.5.2 the column had no filter. 150px: the
+         *  for it), so its filter searches the words the cell shows, each
+         *  from its start: "connected" is inside "disconnected". A link
+         *  that goes up or down asks it again (refresh_status). Up to
+         *  gui_treedb 1.5.2 the column had no filter. 150px: the
          *  placeholder of the filter in the longest locale.  */
         {title: t("status"), field: "_status", minWidth: 150, widthGrow: 1,
-            headerSort: false, headerFilterFunc: yui_text_filter(status_text),
+            headerSort: false, headerFilterFunc: word_start_filter(status_text),
             formatter: status_formatter},
         {title: "", field: "_actions", width: 152, minWidth: 152, headerSort: false,
             headerFilter: false,
@@ -1163,9 +1168,12 @@ function show_row(table, row_id)
 }
 
 /***************************************************************
- *  Refresh the status/scan columns (a connection went up/down).
+ *  Refresh the status/scan columns: of the connection `conn_id` that
+ *  went up or down, or of every row ("": several changed). Its row
+ *  only: up to gui_treedb 1.5.2 each link event formatted every row of
+ *  the page again.
  ***************************************************************/
-function refresh_status(gobj)
+function refresh_status(gobj, conn_id)
 {
     let table = gobj_read_attr(gobj, "tabulator");
     if(!table) {
@@ -1177,6 +1185,13 @@ function refresh_status(gobj)
          *  longer says the term stays on screen.  */
         if(table.getHeaderFilterValue("_status")) {
             table.refreshFilter();
+        }
+        if(conn_id) {
+            let row = table.getRow(conn_id);
+            if(row) {
+                row.reformat();
+            }
+            return;
         }
         table.getRows().forEach((row) => {
             row.reformat();
@@ -1198,7 +1213,7 @@ function refresh_status(gobj)
 
 function ac_conn_status(gobj, event, kw, src)
 {
-    refresh_status(gobj);
+    refresh_status(gobj, (kw && kw.conn_id) || "");
     return 0;
 }
 
@@ -1224,7 +1239,7 @@ function ac_scan_done(gobj, event, kw, src)
 function ac_scan_error(gobj, event, kw, src)
 {
     show_scan_errors(gobj, [{yuno: "", error: (kw && kw.error) || "scan failed"}]);
-    refresh_status(gobj);
+    refresh_status(gobj, (kw && kw.conn_id) || "");
     return 0;
 }
 
