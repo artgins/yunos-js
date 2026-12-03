@@ -6,8 +6,11 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
-## Unreleased
+## gui_treedb 1.5.3, gui_agent 1.6.0 + gobj-ui ^7.33.0 (2026-12-03)
 
+- Both take gobj-ui 7.33.0 and gobj-js ^7.32.0, and their build tools are raised (vite
+  ^8.4.1, playwright ^1.65.2; gui_agent also i18next ^27.2.10 and vitest ^5.1.2). `npm
+  audit` finds nothing.
 - gui_agent: up to gui_agent 1.5.9 an answer whose `command_stack` a node wrote in another
   shape (missing, a text, a number, or a `command` that is not a text) logged an ERROR
   (`kw must be list or dict`, `path MUST BE a json str`) in every panel on the link, for
