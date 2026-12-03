@@ -541,11 +541,7 @@ function make_columns(gobj)
      *  clicking selects all (or clears when already all).  */
     function selall_formatter()
     {
-        let config = gobj_read_attr(gobj, "config_svc");
-        let ws = gobj_read_attr(gobj, "workspace");
-        let nodes = gobj_read_attr(gobj, "nodes") || [];
-        let sel = config ? agent_config_get_selected_nodes(config, ws).length : 0;
-        let checked = (nodes.length > 0 && sel >= nodes.length) ? " checked" : "";
+        let checked = all_nodes_selected(gobj) ? " checked" : "";
         let name = escapeHtml(t("select all nodes"));
         return `<input type="checkbox" class="NODES_SEL_ALL node-sel-all"${checked} ` +
             `title="${name}" aria-label="${name}">`;
@@ -652,14 +648,58 @@ function update_table(gobj)
 }
 
 /***************************************************************
- *  Re-run the row/cell formatters so the active highlight moves
- *  without reloading data (selection changed, not the list).
+ *  Is every node of the list open in this workspace?
+ ***************************************************************/
+function all_nodes_selected(gobj)
+{
+    let config = gobj_read_attr(gobj, "config_svc");
+    let ws = gobj_read_attr(gobj, "workspace");
+    let nodes = gobj_read_attr(gobj, "nodes") || [];
+    let sel = config ? agent_config_get_selected_nodes(config, ws).length : 0;
+    return nodes.length > 0 && sel >= nodes.length;
+}
+
+/***************************************************************
+ *  Move the active highlight without reloading the data (the
+ *  selection changed, not the list): the class of each row, its
+ *  checkbox, and the bold of the key it is open by, changed IN PLACE.
+ *  Up to gui_agent 1.5.9 every row was formatted again (row.reformat(),
+ *  ~125 cells per change): the button that the operator pressed with
+ *  Enter or Space was replaced under the focus, and the focus fell to
+ *  the page. A row not drawn yet has no cells: its formatters read
+ *  the selection when it is drawn.
  ***************************************************************/
 function refresh_active(gobj)
 {
     let table = gobj_read_attr(gobj, "tabulator");
-    if(table && table._ready) {
-        table.getRows().forEach((row) => row.reformat());
+    if(!table || !table._ready) {
+        return;
+    }
+    for(let row of table.getRows()) {
+        let $row = row.getElement();
+        if(!$row) {
+            continue;
+        }
+        let n = row.getData();
+        let key = selected_key(gobj, n);
+        $row.classList.toggle("yui-row-active", !!key);
+        let $sel = $row.querySelector(".NODES_SEL");
+        if($sel) {
+            $sel.checked = !!key;
+        }
+        let $host = $row.querySelector(".NODES_HOST");
+        if($host) {
+            $host.classList.toggle("has-text-weight-bold", !!key && key === n.host);
+        }
+        let $uuid = $row.querySelector(".NODES_UUID");
+        if($uuid) {
+            $uuid.classList.toggle("has-text-weight-bold", !!key && key === n.uuid);
+        }
+    }
+    let $c = gobj_read_attr(gobj, "$container");
+    let $all = $c ? $c.querySelector(".NODES_SEL_ALL") : null;
+    if($all) {
+        $all.checked = all_nodes_selected(gobj);
     }
 }
 

@@ -78,7 +78,7 @@ vi.mock("tabulator-tables", () => ({
             this.data = d;
         }
         getRows() {
-            return [];
+            return this.rows || [];
         }
         setFilter() {}
         clearFilter() {}
@@ -322,5 +322,72 @@ describe("the record of a node", () => {
             data: [card("uuid-a", "node-a", "7.32.12")]});
         expect(modals.length).toBe(0);
         expect(warnings_shown).toEqual(["node record not listed"]);
+    });
+});
+
+/*  Enter or Space on the host or the uuid of a row opens the node, and the
+ *  selection changes in the same turn. Up to gui_agent 1.5.9 that change
+ *  formatted every row again (row.reformat()): the pressed button was
+ *  replaced under the focus, and the focus fell to the page. What jsdom
+ *  cannot show -- where a browser puts the focus -- is asserted as the
+ *  same button still in its row.  */
+describe("opening a node keeps the row it was opened from", () => {
+    /*  A row as Tabulator draws it: the element, with the buttons and the
+     *  checkbox that the formatters wrote.  */
+    function drawn_row(n)
+    {
+        const $row = document.createElement("div");
+        const $sel = document.createElement("input");
+        $sel.classList.add("NODES_SEL");
+        const $host = document.createElement("button");
+        $host.classList.add("NODES_HOST");
+        const $uuid = document.createElement("button");
+        $uuid.classList.add("NODES_UUID");
+        $row.appendChild($sel);
+        $row.appendChild($host);
+        $row.appendChild($uuid);
+        return {
+            reformats: 0,
+            $row, $sel, $host, $uuid,
+            getData: () => n,
+            getElement: () => $row,
+            reformat() {
+                this.reformats++;
+            }
+        };
+    }
+
+    test("the class, the checkbox and the bold change in place: no row is formatted again", () => {
+        const table = gobj_read_attr(view, "tabulator");
+        const [a, b] = rows();
+        table.rows = [drawn_row(a), drawn_row(b)];
+        const [ra, rb] = table.rows;
+
+        gobj_send_event(view, "EV_OPEN_NODE", {row: a.id, by: "host"}, view);
+        expect(agent_config_is_node_selected(config, "commands", "node-a")).toBe(true);
+        expect(ra.reformats + rb.reformats).toBe(0);
+        expect(ra.$row.childNodes.includes(ra.$host)).toBe(true);
+        expect(ra.$row.classList.contains("yui-row-active")).toBe(true);
+        expect(ra.$sel.checked).toBe(true);
+        expect(ra.$host.classList.contains("has-text-weight-bold")).toBe(true);
+        expect(ra.$uuid.classList.contains("has-text-weight-bold")).toBe(false);
+        expect(rb.$row.classList.contains("yui-row-active")).toBe(false);
+        expect(rb.$sel.checked).toBe(false);
+
+        /*  Opened by its uuid, the other row: the bold goes to the uuid  */
+        gobj_send_event(view, "EV_OPEN_NODE", {row: b.id, by: "uuid"}, view);
+        expect(rb.$row.classList.contains("yui-row-active")).toBe(true);
+        expect(rb.$uuid.classList.contains("has-text-weight-bold")).toBe(true);
+        expect(rb.$host.classList.contains("has-text-weight-bold")).toBe(false);
+
+        /*  Closed again  */
+        gobj_send_event(view, "EV_OPEN_NODE", {row: a.id, by: "host"}, view);
+        expect(ra.$row.classList.contains("yui-row-active")).toBe(false);
+        expect(ra.$sel.checked).toBe(false);
+        expect(ra.$host.classList.contains("has-text-weight-bold")).toBe(false);
+        expect(ra.reformats + rb.reformats).toBe(0);
+
+        gobj_send_event(view, "EV_OPEN_NODE", {row: b.id, by: "uuid"}, view);
+        expect(errors()).toEqual([]);
     });
 });
