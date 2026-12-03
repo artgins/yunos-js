@@ -398,7 +398,7 @@ the BFF's `C_AUTH_BFF`, together with the origin of the page:
 "allowed_origin":      "https://<host>"
 ```
 
-The BFFs of the two planes in the table below have it off: `auth_bff` 1806
+The BFFs of the two planes in the table of *Where it is served*, above, have it off: `auth_bff` 1806
 since its config v5 (2026-12-03, it was on from v3, 2026-09-29), and
 `auth_bff` 1807 never sets it. So on these planes a direct scenario does not
 connect, and the rest of gui_agent works. Without the option the BFF answers
