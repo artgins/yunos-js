@@ -293,6 +293,7 @@ import {
     agent_link_command,
     agent_link_is_connected,
     agent_link_answer_is_of_node,
+    agent_link_answer_is_cc_own,
 } from "./c_agent_link.js";
 import {
     agent_config_get_monitor,
@@ -1943,7 +1944,9 @@ function watch_link(gobj, place)
 /***************************************************************
  *  What an answer is: ours or not, and a control-center dispatch
  *  ack or the real thing. Answers {kind, key, node, ack}; kind "" =
- *  not ours (another workspace's, on the shared link).
+ *  not ours (another workspace's, on the shared link). An ack is the
+ *  control center's own: a node that answers with the stack of one is
+ *  not taken for it (the link says the drop).
  ***************************************************************/
 function answer_of(gobj, kw)
 {
@@ -1953,7 +1956,8 @@ function answer_of(gobj, kw)
     if(kind && gobj.priv.scenario && gobj.priv.scenario.place === "control_center") {
         let stk = msg_iev_get_stack(gobj, kw, "command_stack", false);
         command = kw_get_str(gobj, stk, "command", "", 0);
-        ack = command === "command-agent" || command === "watch-scenario";
+        ack = (command === "command-agent" || command === "watch-scenario") &&
+            agent_link_answer_is_cc_own(gobj_read_attr(gobj, "cc_link_svc"), kw, gobj);
     }
     return {
         kind: kind,
@@ -3218,11 +3222,24 @@ function ac_mt_command_answer(gobj, event, kw, src)
     if(!kind) {
         return 0;   /*  another workspace's answer, on the shared link  */
     }
+    if(CC_KINDS.indexOf(kind) >= 0) {
+        /*  The control center's own, on its link: a node that the client
+         *  asked something can answer with these keys, and its document
+         *  would be the scenario watched, connected to its agent_url with
+         *  the user's token (the link says the drop).  */
+        let cc_link = gobj_read_attr(gobj, "cc_link_svc");
+        if(!cc_link || src !== cc_link) {
+            log_warning(`${gobj_short_name(gobj)}: an answer of the control center (${kind}) ` +
+                `not on its link: dropped`);
+            return 0;
+        }
+        if(!agent_link_answer_is_cc_own(cc_link, kw, gobj)) {
+            return 0;
+        }
+        return cc_answer(gobj, a, kw);
+    }
     if(!answer_is_of_its_node(gobj, a.node, kw, src)) {
         return 0;
-    }
-    if(CC_KINDS.indexOf(kind) >= 0) {
-        return cc_answer(gobj, a, kw);
     }
     let failed_ = typeof kw.result === "number" && kw.result < 0;
     if(kind === "unwatch") {
@@ -3303,7 +3320,7 @@ function ac_mt_command_answer(gobj, event, kw, src)
     }
     if(kind === "watch") {
         let node = a.node;
-        if(failed && a.command === "watch-scenario" && cc_lacks_command(kw.comment)) {
+        if(failed && a.ack && a.command === "watch-scenario" && cc_lacks_command(kw.comment)) {
             /*  A control center older than watch-scenario: the agent's own
              *  line, through command-agent, from now on. Every node was
              *  asked at once, so the refusal comes once per node: each one

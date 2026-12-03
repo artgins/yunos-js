@@ -53,7 +53,11 @@ import {yui_install_ask_once} from "@yuneta/gobj-ui/src/yui_install.js";
 import {yui_shell_show_modal} from "@yuneta/gobj-ui/src/shell_modals.js";
 import {yui_shell_show_route_map} from "@yuneta/gobj-ui/src/shell_route_map.js";
 
-import {agent_link_command, agent_link_is_connected} from "./c_agent_link.js";
+import {
+    agent_link_command,
+    agent_link_is_connected,
+    agent_link_answer_is_cc_own,
+} from "./c_agent_link.js";
 import {
     yui_tab_split_subpath,
     yui_tab_position_plan,
@@ -1454,11 +1458,18 @@ function ac_link_answer(gobj, event, kw, src)
     }
     let stk = msg_iev_get_stack(gobj, kw, "command_stack", false);
     let command = kw_get_str(gobj, stk, "command", "", 0);
+    if(command !== "my-permissions" && command !== "list-agents") {
+        return 0;
+    }
+    /*  Both are the control center's own: a node answers a command of
+     *  that name typed in a console, and its data would be the
+     *  permissions of the user (the shell is built with them) or the
+     *  nodes alive (the link says the drop).  */
+    if(!agent_link_answer_is_cc_own(gobj.priv.link, kw, gobj)) {
+        return 0;
+    }
     if(command === "my-permissions") {
         return permissions_answered(gobj, kw);
-    }
-    if(command !== "list-agents") {
-        return 0;
     }
     gobj.priv.live_hosts = parse_live_hosts(kw.data);
     rebuild_all_workspaces(gobj);

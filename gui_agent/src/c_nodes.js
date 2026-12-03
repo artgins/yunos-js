@@ -77,7 +77,11 @@ import {
 } from "@yuneta/gobj-ui/src/yui_table_standard.js";
 import {TabulatorFull as Tabulator} from "tabulator-tables";
 
-import {agent_link_command, agent_link_is_connected} from "./c_agent_link.js";
+import {
+    agent_link_command,
+    agent_link_is_connected,
+    agent_link_answer_is_cc_own,
+} from "./c_agent_link.js";
 import {
     version_cmp,
     version_gte,
@@ -1003,7 +1007,8 @@ function ac_mt_command_answer(gobj, event, kw, src)
 {
     let purpose = msg_iev_read_key(kw, "console_purpose");
     if(purpose === RECORD_PURPOSE) {
-        if(msg_iev_read_key(kw, "console_workspace") === gobj_read_attr(gobj, "workspace")) {
+        if(msg_iev_read_key(kw, "console_workspace") === gobj_read_attr(gobj, "workspace") &&
+                agent_link_answer_is_cc_own(gobj_read_attr(gobj, "link_svc"), kw, gobj)) {
             node_record_answered(gobj, kw);
         }
         return 0;   /*  a record: never the node list  */
@@ -1016,6 +1021,12 @@ function ac_mt_command_answer(gobj, event, kw, src)
     let command = kw_get_str(gobj, stk, "command", "", 0);
     if(command !== "list-agents") {
         return 0;   /*  belongs to another panel  */
+    }
+    /*  The list is the control center's own: an answer of a node to a
+     *  command `list-agents` typed in a console is not (the link says
+     *  the drop).  */
+    if(!agent_link_answer_is_cc_own(gobj_read_attr(gobj, "link_svc"), kw, gobj)) {
+        return 0;
     }
 
     let data = kw.data;

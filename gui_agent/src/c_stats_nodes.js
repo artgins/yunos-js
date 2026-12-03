@@ -63,6 +63,7 @@ import {
     agent_link_command,
     agent_link_is_connected,
     agent_link_answer_is_of_node,
+    agent_link_answer_is_cc_own,
 } from "./c_agent_link.js";
 import {
     AGENT_YUNO_ID,
@@ -2248,8 +2249,12 @@ function ac_mt_command_answer(gobj, event, kw, src)
     if(purpose) {
         return 0;
     }
-    /*  Untagged list-agents = the node list.  */
+    /*  Untagged list-agents = the node list, the control center's own:
+     *  each row of it is asked its yunos (the link says the drop).  */
     if(command !== "list-agents") {
+        return 0;
+    }
+    if(!agent_link_answer_is_cc_own(gobj_read_attr(gobj, "link_svc"), kw, gobj)) {
         return 0;
     }
     let nodes = [];

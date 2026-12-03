@@ -64,7 +64,11 @@ import {
 import {attach_clear} from "@yuneta/gobj-ui/src/yui_inputs.js";
 import {TabulatorFull as Tabulator} from "tabulator-tables";
 
-import {agent_link_command, agent_link_is_connected} from "./c_agent_link.js";
+import {
+    agent_link_command,
+    agent_link_is_connected,
+    agent_link_answer_is_cc_own,
+} from "./c_agent_link.js";
 import {esc} from "./agent_helpers.js";
 import {agent_config_get_monitor, agent_config_set_monitor} from "./c_agent_config.js";
 import {validate_scenario, cc_lacks_command} from "./monitor_helpers.js";
@@ -557,6 +561,12 @@ function ac_mt_command_answer(gobj, event, kw, src)
 {
     let priv = gobj.priv;
     if(msg_iev_read_key(kw, "console_purpose") !== PURPOSE) {
+        return 0;
+    }
+    /*  The list is the control center's own: a node that the client
+     *  asked something can answer with this purpose, and a row of it
+     *  would be watched, and connected to (the link says the drop).  */
+    if(!agent_link_answer_is_cc_own(gobj_read_attr(gobj, "link_svc"), kw, gobj)) {
         return 0;
     }
     if(gobj_current_state(gobj) !== "ST_LOADING") {

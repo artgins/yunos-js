@@ -422,13 +422,14 @@ describe("a request remembered for its late answer", () => {
  *  asked something could answer another node's request with its seq.  */
 describe("an answer stamped by another node", () => {
     test("is not delivered: the request waits for its node", () => {
-        /*  The real link, not started: it learns the node list.  */
+        /*  The real link, not started: it learns where the control center
+         *  sent the request of node_1, from its dispatch answer.  */
         const real = gobj_create_service("agent_link_stamps", "C_AGENT_LINK", {}, yuno);
         gobj_write_attr(real, "iev", iev);
         gobj_send_event(real, "EV_MT_COMMAND_ANSWER", {
-            result: 0, comment: "",
-            data: ["UUID:uuid-1 (yuneta_agent,7.33.0),  HOSTNAME:'node_1',  OS:''"],
-            __md_iev__: {command_stack: [{command: "list-agents", kw: {}}]}
+            result: 0, comment: "Command sent to 1 nodes",
+            data: {agent_id: "node_1", id: "uuid-1", host: "node_1"},
+            __md_iev__: {command_stack: [{command: "command-agent", kw: {}}]}
         }, iev);
 
         const a = adapter("s1", {link_svc: real});

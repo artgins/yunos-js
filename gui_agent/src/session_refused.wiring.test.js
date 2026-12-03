@@ -71,7 +71,8 @@ const {
     register_c_timer,
     set_log_callback,
 } = await import("@yuneta/gobj-js");
-const {register_c_agent_config} = await import("./c_agent_config.js");
+const {register_c_agent_config, agent_config_set_permissions, agent_config_may} =
+    await import("./c_agent_config.js");
 const {register_c_agent_link} = await import("./c_agent_link.js");
 const {register_c_monitor_link} = await import("./c_monitor_link.js");
 const {register_c_app} = await import("./c_app.js");
@@ -408,5 +409,57 @@ describe("a logout the server did not end", () => {
         expect(login_screens[login_screens.length - 1].error).toBe("");
         app.priv.login_ui.unmount();
         app.priv.login_ui = null;
+    });
+});
+
+/*  What the user may do, and the nodes alive, are answers of the control
+ *  center itself: they have no `cc_answered_by` (SDK 7.33.0+). A node
+ *  answers a `my-permissions` or a `list-agents` typed in a console; up
+ *  to gui_agent 1.5.9 its data was taken as the permissions of the user
+ *  (the shell built again with them) or as the nodes alive.  */
+describe("an answer of a node named like one of the control center", () => {
+
+    test("is neither the permissions of the user nor the nodes alive", () => {
+        const {app, link} = app_in_session();
+        if(!gobj_is_running(link)) {
+            gobj_start(link);               /*  what an earlier test stopped  */
+        }
+        const iev = gobj_read_attr(link, "iev");
+        gobj_change_state(iev, "ST_SESSION");
+        const config = gobj_find_service("agent_config", true);
+        const shell = gobj_create("shell_perms", "C_TEST_SHELL", {}, yuno);
+        gobj_start(shell);
+        app.priv.shell = shell;
+        app.priv.viewer = false;
+        agent_config_set_permissions(config, {"command-agent": true, "list-agents": true});
+        const live = {"node-a": true};
+        app.priv.live_hosts = live;
+        logged.length = 0;
+
+        const by_a = {id: "uuid-a", host: "node-a"};
+        gobj_send_event(link, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "", data: {"command-agent": false, "list-agents": false},
+            __md_iev__: {command_stack: [{command: "my-permissions", kw: {}}], cc_answered_by: by_a}
+        }, iev);
+        expect(agent_config_may(config, "command-agent")).toBe(true);
+        expect(app.priv.viewer).toBe(false);
+        expect(app.priv.shell).toBe(shell);
+
+        gobj_send_event(link, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "", data: ["UUID:uuid-x (yuneta_agent, 7.33.0) HOSTNAME:'x1'"],
+            __md_iev__: {command_stack: [{command: "list-agents", kw: {}}], cc_answered_by: by_a}
+        }, iev);
+        expect(app.priv.live_hosts).toBe(live);
+        expect(logged.filter((l) => l.level === "warning" && l.msg.includes("uuid-a")).length).toBe(1);
+
+        /*  The control center's own is taken  */
+        gobj_send_event(link, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "", data: {"command-agent": true, "list-agents": false},
+            __md_iev__: {command_stack: [{command: "my-permissions", kw: {}}]}
+        }, iev);
+        expect(agent_config_may(config, "list-agents")).toBe(false);
+        expect(app.priv.shell).toBe(shell);
+        expect(errors().filter((m) => /NOT DEFINED/.test(m))).toEqual([]);
+        app.priv.shell = null;
     });
 });

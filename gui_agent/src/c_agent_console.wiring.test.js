@@ -336,23 +336,21 @@ describe("an answer stamped by the control center", () => {
         }, link);
     }
 
-    /*  The control center's own node list, as the transport hands it to
-     *  the link: the link learns which uuid each hostname names.  */
-    function list_agents()
+    /*  The control center's dispatch answer of a request of `agent_id`
+     *  (SDK 7.33.0+), as the transport hands it to the link: the link
+     *  learns which node the control center sent it to.  */
+    function dispatched(agent_id, uuid)
     {
         gobj_send_event(link, "EV_MT_COMMAND_ANSWER", {
             result: 0,
-            comment: "",
-            data: [
-                `UUID:uuid-1 (yuneta_agent,7.33.0),  HOSTNAME:'${NODE}',  OS:''`,
-                "UUID:node_9 (yuneta_agent,7.33.0),  HOSTNAME:'web-09',  OS:''"
-            ],
-            __md_iev__: {command_stack: [{command: "list-agents", kw: {}}]}
+            comment: "Command sent to 1 nodes",
+            data: {agent_id: agent_id, id: uuid, host: agent_id},
+            __md_iev__: {command_stack: [{command: "command-agent", kw: {}}]}
         }, link);
     }
 
     test("an answer of another node is dropped, said once per window", () => {
-        list_agents();
+        dispatched(NODE, "uuid-1");
         const con = gobj_create("con8", "C_AGENT_CONSOLE", {node: NODE}, host);
         gobj_start(con);
         logged.length = 0;
@@ -379,7 +377,8 @@ describe("an answer stamped by the control center", () => {
     });
 
     test("an answer of its node is painted: addressed by its hostname or by its uuid", () => {
-        list_agents();
+        dispatched(NODE, "uuid-1");
+        dispatched("uuid-1", "uuid-1");
         const con = gobj_create("con10", "C_AGENT_CONSOLE", {node: NODE}, host);
         gobj_start(con);
         logged.length = 0;

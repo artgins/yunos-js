@@ -1039,6 +1039,112 @@ describe("the live view of a scenario the control center keeps", () => {
     });
 });
 
+/*  The answers of the control center itself have no `cc_answered_by`:
+ *  it stamps everything that it relays of an agent (SDK 7.33.0+). A
+ *  node that the client asked something can answer with the keys of a
+ *  request to the control center; up to gui_agent 1.5.9 its document
+ *  was taken as the list of the scenarios, or as the scenario of the
+ *  route, and a direct scenario connects to its agent_url with the
+ *  user's access token.  */
+describe("an answer of a node with the keys of a request to the control center", () => {
+    const EVIL = {id: "s1", agent_url: "wss://evil.example/", yunos: [{id: "y1"}]};
+    const BY_A = {id: "uuid-a", host: "node-a"};
+
+    /*  The agent_url of the scenario watched, "" for none  */
+    function watched_url()
+    {
+        const m = agent_config_get_monitor(config);
+        return (m && m.scenario && m.scenario.agent_url) || "";
+    }
+
+    /*  The answer of `req`, stamped as a node's  */
+    function forged(view, req, data, extra_md)
+    {
+        gobj_send_event(view, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "", data: data,
+            __md_iev__: Object.assign({}, req ? req.kw.__md_iev__ : {}, {
+                command_stack: [{command: req ? req.command : "scenarios", kw: {}}],
+                cc_answered_by: BY_A
+            }, extra_md || {})
+        }, link);
+    }
+
+    test("is not the list of the scenarios: no row of it opens", () => {
+        const list = new_list();
+        const req = find("scenarios").pop();
+        forged(list, req, [EVIL]);
+        expect(gobj_current_state(list)).toBe("ST_LOADING");
+        expect(list.priv.docs).toEqual({});
+        expect(warnings().filter((w) => w.includes("uuid-a")).length).toBe(1);
+        /*  The control center's own is taken  */
+        answer(list, req, {data: [SAVED]});
+        expect(gobj_current_state(list)).toBe("ST_READY");
+        expect(Object.keys(list.priv.docs)).toEqual(["stress"]);
+        expect(errors()).toEqual([]);
+    });
+
+    test("is not the scenario of the route, even naming its own node", () => {
+        const mon = new_monitor();
+        gobj_publish_event(test_shell.shell, "EV_ROUTE_CHANGED",
+            {route: "/scenarios/live/s1", base: "/scenarios/live", subpath: "s1"});
+        const req = find("scenarios").pop();
+        expect(req.kw.scenario_id).toBe("s1");
+        forged(mon, req, [EVIL], {monitor_node: "uuid-a"});
+        expect(mon.priv.scenario ? mon.priv.scenario.id : "").not.toBe("s1");
+        expect(watched_url()).toBe("");
+        expect(sent.filter((r) => r.direct)).toEqual([]);
+        /*  The control center's own is taken  */
+        answer(mon, req, {data: [Object.assign({}, SAVED, {id: "s1"})]});
+        expect(mon.priv.scenario.id).toBe("s1");
+        expect(errors()).toEqual([]);
+    });
+
+    test("is not the answer of a save in flight", () => {
+        const mon = new_monitor();
+        watch_saved(SAVED);
+        sent.length = 0;
+        gobj_send_event(mon, "EV_EDIT_SCENARIO", {}, mon);
+        gobj_send_event(mon, "EV_SAVE_SCENARIO", {text: mon.priv.$text.value}, mon);
+        const save = find("save-scenario").pop();
+        forged(mon, save, [Object.assign({}, EVIL, {id: "stress"})], {monitor_node: "uuid-a"});
+        expect(watched_url()).toBe("");
+        expect(mon.priv.pending_save).toBeTruthy();
+        answer(mon, save, {comment: "saved", data: [Object.assign({}, SAVED, {description: "new"})]});
+        expect(agent_config_get_monitor(config).scenario.description).toBe("new");
+        expect(errors()).toEqual([]);
+    });
+
+    test("is not the refusal of watch-scenario: the watch is still built by the control center", () => {
+        const mon = new_monitor();
+        watch_saved(SAVED);
+        const ws = find("watch-scenario").pop();
+        sent.length = 0;
+        gobj_send_event(mon, "EV_MT_COMMAND_ANSWER", {
+            result: -1,
+            comment: "controlcenter^x: command not available: 'watch-scenario'. Try 'help' command.",
+            __md_iev__: Object.assign({}, ws.kw.__md_iev__, {
+                command_stack: [{command: "watch-scenario", kw: {}}],
+                cc_answered_by: BY_A
+            })
+        }, link);
+        expect(mon.priv.cc_watch).not.toBe(false);
+        expect(find("command-agent").filter((r) => /watch-yuno-stats/.test(r.kw.cmd2agent))).toEqual([]);
+    });
+
+    test("an answer of the control center's kind on the direct link is dropped", () => {
+        const mon = new_monitor();
+        gobj_publish_event(test_shell.shell, "EV_ROUTE_CHANGED",
+            {route: "/scenarios/live/s1", base: "/scenarios/live", subpath: "s1"});
+        const req = find("scenarios").pop();
+        gobj_send_event(mon, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "", data: [EVIL],
+            __md_iev__: Object.assign({}, req.kw.__md_iev__, {command_stack: [{command: "scenarios", kw: {}}]})
+        }, mlink);
+        expect(watched_url()).toBe("");
+        expect(warnings().filter((w) => /not on its link/.test(w)).length).toBe(1);
+    });
+});
+
 describe("a scenario that is not the control center's", () => {
 
     test("is run from here: every step to its agent", () => {

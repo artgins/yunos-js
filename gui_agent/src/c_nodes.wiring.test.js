@@ -91,13 +91,14 @@ const {
     SDATA, SDATA_END, data_type_t, event_flag_t,
     gclass_create,
     gobj_start_up, gobj_create_yuno, gobj_create, gobj_create_service,
-    gobj_start, gobj_send_event, gobj_change_state,
+    gobj_start, gobj_stop, gobj_send_event, gobj_change_state,
     gobj_read_attr,
     set_log_callback,
     register_c_timer,
 } = await import("@yuneta/gobj-js");
 const {register_c_agent_config, agent_config_is_node_selected} = await import("./c_agent_config.js");
 const {register_c_nodes} = await import("./c_nodes.js");
+const {register_c_stats_nodes} = await import("./c_stats_nodes.js");
 
 const logged = [];
 const sent = [];
@@ -139,6 +140,7 @@ beforeAll(async () => {
     register_c_timer();
     register_c_agent_config();
     register_c_nodes();
+    register_c_stats_nodes();
 
     gclass_create("C_TEST_HOST", [], [["ST_IDLE", []]], {}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
     gclass_create("C_TEST_SHELL", [["EV_LANGUAGE_CHANGED", event_flag_t.EVF_OUTPUT_EVENT]],
@@ -322,6 +324,55 @@ describe("the record of a node", () => {
             data: [card("uuid-a", "node-a", "7.32.12")]});
         expect(modals.length).toBe(0);
         expect(warnings_shown).toEqual(["node record not listed"]);
+    });
+});
+
+/*  The answers of the control center itself have no `cc_answered_by`:
+ *  it stamps everything that it relays of an agent (SDK 7.33.0+). A node
+ *  answers a `list-agents` typed in a console, or with the keys of a
+ *  request to it; up to gui_agent 1.5.9 its lines were the table of the
+ *  nodes, its cards the record of a node, and each of its rows was asked
+ *  its yunos by the tree picker.  */
+describe("a list of nodes that a node gave", () => {
+    const BY_A = {id: "uuid-a", host: "node-a"};
+    const FORGED = [
+        "UUID:uuid-x (yuneta_agent, 7.32.12) HOSTNAME:'x1'",
+        "UUID:uuid-y (yuneta_agent, 7.32.12) HOSTNAME:'x2'"
+    ];
+
+    test("is not the table of the nodes", () => {
+        answer({command: "list-agents", data: FORGED, md: {cc_answered_by: BY_A}});
+        expect(rows().map((n) => n.host)).toEqual(["node-a", "node-b"]);
+        expect(logged.filter((l) => l.level === "warning" && l.msg.includes("uuid-a")).length).toBe(1);
+    });
+
+    test("is not the record of a node", () => {
+        const n = rows()[0];
+        answer({command: "list-agents", md: {console_purpose: "node_record",
+            console_workspace: "commands", console_record: n.id, cc_answered_by: BY_A},
+            data: [card("uuid-a", "node-a", "7.32.12", {pid: 666})]});
+        expect(modals.length).toBe(0);
+    });
+
+    test("is not the tree of the picker: no row of it is asked its yunos", () => {
+        const picker = gobj_create(`picker_${++n_views}`, "C_STATS_NODES", {workspace: "statistics"}, host);
+        gobj_start(picker);
+        sent.length = 0;
+        gobj_send_event(picker, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "", data: FORGED,
+            __md_iev__: {command_stack: [{command: "list-agents", kw: {}}], cc_answered_by: BY_A}
+        }, link);
+        expect(picker.priv.nodes).toEqual([]);
+        expect(sent.filter((r) => r.command === "command-agent")).toEqual([]);
+        /*  The control center's own is taken  */
+        gobj_send_event(picker, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "", data: LINES,
+            __md_iev__: {command_stack: [{command: "list-agents", kw: {}}]}
+        }, link);
+        expect(picker.priv.nodes.map((n) => n.host)).toEqual(["node-a", "node-b"]);
+        expect(sent.filter((r) => r.command === "command-agent").map((r) => r.kw.agent_id))
+            .toEqual(["node-a", "node-b"]);
+        gobj_stop(picker);
     });
 });
 

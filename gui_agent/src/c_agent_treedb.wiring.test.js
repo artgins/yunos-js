@@ -1303,13 +1303,14 @@ describe("the deadline of a comparison", () => {
  *  the discovery of another node's tab.  */
 describe("an answer stamped by another node", () => {
     test("is not the tab's: the discovery waits for its node", () => {
-        /*  The real link, not started: it learns the node list.  */
+        /*  The real link, not started: it learns where the control center
+         *  sent the requests of NODE, from its dispatch answer.  */
         const real = gobj_create_service("agent_link_stamps", "C_AGENT_LINK", {}, yuno);
         gobj_write_attr(real, "iev", iev);
         gobj_send_event(real, "EV_MT_COMMAND_ANSWER", {
-            result: 0, comment: "",
-            data: [`UUID:uuid-1 (yuneta_agent,7.33.0),  HOSTNAME:'${NODE}',  OS:''`],
-            __md_iev__: {command_stack: [{command: "list-agents", kw: {}}]}
+            result: 0, comment: "Command sent to 1 nodes",
+            data: {agent_id: NODE, id: "uuid-1", host: NODE},
+            __md_iev__: {command_stack: [{command: "command-agent", kw: {}}]}
         }, iev);
 
         const tab = gobj_create("stamped", "C_AGENT_TREEDB", {

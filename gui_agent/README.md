@@ -114,28 +114,62 @@ Up to 1.5.9 its answer then showed in the panel of that other node. A control
 center of SDK 7.33.0 or later writes `cc_answered_by` = `{id, host}` in the
 `__md_iev__` of every answer and stream of an agent that it relays. `id` is the
 node uuid of the agent's session. `host` is only what the agent says of itself,
-so the panels do not use it. Each panel asks
-`agent_link_answer_is_of_node(link, kw, node, panel)` before it takes an
-answer: the console, the terminal (also each frame of the terminal stream), the
-live view (also each pushed reading), Schemas, Users, the tree picker and the
-treedb adapter. The function returns true in these cases:
+so the panels do not use it.
 
-- `id` is the key of the panel (a tab opened by the uuid of its node).
-- The key of the panel is a hostname, and a `list-agents` answer of the control
-  center gave that hostname with `id`. `C_AGENT_LINK` keeps every pair that it
-  sees while the page is open.
+The control center also tells where it sent each request. The first answer of
+`command-agent`, `stats-agent`, `info-machine` and `watch-scenario` (*"Command
+sent to 1 nodes"*) has the `data` `{agent_id, id, host}`: the `agent_id` that
+the panel gave (a hostname or a uuid), and the uuid of the node that got the
+request. This answer arrives before any answer of the node. `C_AGENT_LINK`
+keeps, for each `agent_id`, the uuid of the last such answer. It starts empty
+at each open of its session, and forgets it all when the link stops (a
+logout).
+
+Each panel asks `agent_link_answer_is_of_node(link, kw, node, panel)` before it
+takes an answer: the console, the terminal (also each frame of the terminal
+stream), the live view (also each pushed reading), Schemas, Users, the tree
+picker and the treedb adapter. `node` is the `agent_id` that the panel sends.
+The function returns true in these cases:
+
+- `id` is the uuid that the control center sent the last request of `node` to.
 - The answer has no stamp: a control center before 7.33.0, or an answer that
   the control center makes itself (the dispatch ack).
-- The link has read no node list yet. A user who can only watch a scenario does
-  not get `list-agents`, so the link cannot tell which uuid a hostname names.
 
-In all other cases the panel drops the answer. The link writes one warning per
-minute with the count, and asks `list-agents` again (at most once per minute,
-tagged `console_purpose: "node_uuids"`, so no panel takes it as the node list).
-A node that connected after the last list is then known, and its next answer
-shows. For example, a tab opened as `web-01` takes an answer with
-`"cc_answered_by": {"id": "6f1c2e4a-...", "host": "web-01"}` only when the
-control center listed `UUID:6f1c2e4a-... (...),  HOSTNAME:'web-01'`.
+In all other cases the panel drops the answer, and the link writes one warning
+per minute with the count. For example, a tab opened as `web-01` sends
+`command-agent agent_id=web-01 ...`. The control center answers first:
+
+```json
+{"result": 0, "comment": "Command sent to 1 nodes",
+ "data": {"agent_id": "web-01", "id": "6f1c2e4a-...", "host": "web-01"}}
+```
+
+Then the tab takes an answer with
+`"cc_answered_by": {"id": "6f1c2e4a-...", "host": "web-01"}`, and drops one
+with any other `id`. Up to 1.5.9 the link learned the uuid of a hostname from
+the lines of `list-agents`. A node writes its own role in its line, so a node
+whose role held `HOSTNAME:'web-02'` was taken for `web-02`.
+
+**The answers of the control center itself.** An answer with no stamp is the
+answer of the control center: it stamps everything that it relays of an agent.
+A panel that waits for an answer of the control center asks
+`agent_link_answer_is_cc_own(link, kw, panel)`, and drops a stamped one (one
+warning per minute, with the count):
+
+- Scenarios: the list (`scenarios`).
+- The live view: the answers of `scenarios`, `save-scenario`,
+  `delete-scenario`, `run-scenario` and `scenario-runs` (its kinds `cc_*`, and
+  these come only on the link of the control center), and the dispatch acks
+  of `command-agent` and `watch-scenario`.
+- Nodes: the node list and the record of a node (`list-agents`).
+- The tree picker: the node list.
+- `C_APP`: the nodes alive (`list-agents`) and `my-permissions`.
+
+Up to 1.5.9 these panels took any answer with their keys, also the answer of a
+node that the client asked something. Then its scenario was the one watched, and a scenario with an `agent_url` connected there with the access
+token of the user. Or its data was the permissions of the user, or the node
+list. With a control center before 7.33.0 nothing is stamped, and every answer
+is taken, as before.
 
 A structured answer (a dict, or a list with no table schema) is shown in the
 lazy JSON viewer (`C_YUI_JSON`). An answer can carry `__collapsed__` stubs:
