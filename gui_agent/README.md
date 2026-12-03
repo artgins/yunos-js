@@ -356,17 +356,45 @@ self-signed `yuneta_agent.yuneta.io` cannot be reached from a browser.
 The control center decides which `agent_url` a saved scenario can have. Each
 operator who opens the scenario sends the access token to that url. A control
 center after 7.32.13 saves an `agent_url` only when its host is a host of a
-node that it accepted: the hostname of the node, or the address that its agent
-connects from. A user with the permission `scenario-any-agent-url` saves any
-url. The validator of the editor accepts any `ws://` or `wss://` url. When the
-control center refuses the save, the editor shows its comment:
+node that it accepted. The host of a node is the hostname that the node had
+when an operator accepted it (`accepted_hostname`), or the address that its
+agent connected from then (`accepted_address`). `list-nodes` shows them in the
+columns *Accepted Hostname* and *Accepted Address*. The hostname that the node
+gives now, and the address that it connects from now, do not count: a node can
+change both. These hosts are never a host of a node, also when a node gives
+one as its hostname:
+
+- A loopback host: `localhost`, `127.0.0.1`, `127.1`, `[::1]`.
+- A host with a label that starts with `xn--` (punycode, which a browser
+  decodes: `xn--localhost-` is `localhost`).
+
+A user with the permission `scenario-any-agent-url` saves any url. The
+validator of the editor accepts any `ws://` or `wss://` url. When the control
+center refuses the save, the editor shows its comment:
 
 ```
 controlcenter^cc: scenario 't2': agent_url host 'other.example.com' is no node accepted here (its hostname or its address): saving it needs 'scenario-any-agent-url'
 ```
 
-A scenario kept only in the browser (a control center without scenarios) is
-not checked: it connects with the token of the user who wrote it.
+A node that an earlier control center (7.32.13 or before) accepted has no
+accepted hostname and no accepted address. After the upgrade, the control
+center refuses to save a scenario that names such a node, by its hostname or
+by its address, until an operator runs `accept-hostname` for that node
+(permission `manage-nodes`). Run it once for each node that a direct scenario
+uses, with `hostname=`, `address=` or both. Write again the hostname that the
+node gives now (column *Hostname* of `list-nodes`) and the address that it
+connects from now (column *Address*, without its port):
+
+```
+accept-hostname node_id=<uuid> hostname=web-02
+accept-hostname node_id=<uuid> address=203.0.113.20
+accept-hostname node_id=<uuid> hostname=web-02 address=203.0.113.20
+```
+
+A scenario that was saved before the upgrade keeps its `agent_url` until
+somebody saves it again. A scenario kept only in the browser (a control center
+without scenarios) is not checked: it connects with the token of the user who
+wrote it.
 
 **Each reading** is a `list-yunos` plus, per yuno, two `stats-yuno`: one with
 `service=__yuno__` for its `cpu` (the yuno computes it every second, % of one
