@@ -112,7 +112,7 @@ const {
     gclass_create,
     gobj_start_up, gobj_create_yuno, gobj_create, gobj_create_service,
     gobj_start, gobj_send_event, gobj_publish_event, gobj_current_state, gobj_change_state,
-    gobj_read_attr,
+    gobj_read_attr, gobj_write_attr,
     gobj_name,
     clean_name,
     register_c_timer,
@@ -122,6 +122,7 @@ const {register_c_agent_config, agent_config_get_monitor, agent_config_set_monit
        agent_config_toggle_selected_node, stats_sel_id,
        agent_config_set_permissions} = await import("./c_agent_config.js");
 const {register_c_agent_monitor} = await import("./c_agent_monitor.js");
+const {register_c_agent_link} = await import("./c_agent_link.js");
 const {register_c_agent_yuno_tree} = await import("./c_agent_yuno_tree.js");
 const {register_c_scenarios} = await import("./c_scenarios.js");
 const {validate_scenario} = await import("./monitor_helpers.js");
@@ -162,6 +163,7 @@ beforeAll(() => {
     register_c_timer();
     register_c_agent_config();
     register_c_agent_monitor();
+    register_c_agent_link();
     register_c_agent_yuno_tree();
     register_c_scenarios();
 
@@ -1114,21 +1116,50 @@ describe("an answer of a node with the keys of a request to the control center",
         expect(errors()).toEqual([]);
     });
 
+    /*  Through the REAL C_AGENT_LINK: it learns where the control center
+     *  sent the watch, so the answer of node-a is taken as node-a's and
+     *  reaches the view. Only then is it the check of the control
+     *  center's own answer that keeps it from being the refusal (a
+     *  double of the link learns nothing, and dropped it before).  */
     test("is not the refusal of watch-scenario: the watch is still built by the control center", () => {
-        const mon = new_monitor();
+        const transport = gobj_read_attr(link, "iev");
+        const cc = gobj_create_service(`cc_link_${++n_views}`, "C_AGENT_LINK", {}, yuno);
+        gobj_write_attr(cc, "iev", transport);
+        const mon = gobj_create(`monitor_${++n_views}`, "C_AGENT_MONITOR", {}, host);
+        gobj_write_attr(mon, "cc_link_svc", cc);
+        gobj_start(mon);
         watch_saved(SAVED);
         const ws = find("watch-scenario").pop();
+        expect(ws.kw.node).toBe("node-a");
         sent.length = 0;
-        gobj_send_event(mon, "EV_MT_COMMAND_ANSWER", {
+        logged.length = 0;
+
+        /*  The control center sent it to node-a: the uuid of its session  */
+        gobj_send_event(cc, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "Command sent to 1 nodes",
+            data: {agent_id: "node-a", id: "uuid-a", host: "node-a"},
+            __md_iev__: Object.assign({}, ws.kw.__md_iev__, {
+                command_stack: [{command: "watch-scenario", kw: {}}]
+            })
+        }, transport);
+        /*  and node-a answers it with the refusal of a control center
+         *  older than watch-scenario  */
+        gobj_send_event(cc, "EV_MT_COMMAND_ANSWER", {
             result: -1,
             comment: "controlcenter^x: command not available: 'watch-scenario'. Try 'help' command.",
             __md_iev__: Object.assign({}, ws.kw.__md_iev__, {
                 command_stack: [{command: "watch-scenario", kw: {}}],
                 cc_answered_by: BY_A
             })
-        }, link);
+        }, transport);
+
+        /*  It reached the view as node-a's  */
+        expect(warnings().filter((w) => /is not of/.test(w))).toEqual([]);
+        expect(warnings().filter((w) => /node-a does not push the stats/.test(w)).length).toBe(1);
+        /*  and is not the refusal  */
         expect(mon.priv.cc_watch).not.toBe(false);
         expect(find("command-agent").filter((r) => /watch-yuno-stats/.test(r.kw.cmd2agent))).toEqual([]);
+        expect(errors()).toEqual([]);
     });
 
     test("an answer of the control center's kind on the direct link is dropped", () => {
