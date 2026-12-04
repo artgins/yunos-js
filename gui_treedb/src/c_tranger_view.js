@@ -117,6 +117,7 @@ import {yui_tabulator_lang, yui_tabulator_relocalize} from "@yuneta/gobj-ui/src/
 import {yui_shell_of} from "@yuneta/gobj-ui/src/c_yui_shell.js";
 import {yui_toolbar, yui_toolbar_icon} from "@yuneta/gobj-ui/src/yui_toolbar.js";
 import {epoch_to_ms, infer_period} from "@yuneta/gobj-ui/src/yui_time.js";
+import {text_node, text_title_formatter} from "@yuneta/gobj-ui/src/yui_text.js";
 
 import {keep_header_filters_named} from "./tabulator_filter_names.js";
 import {
@@ -3321,6 +3322,15 @@ function record_key(card, row)
  *  a dozen fields, each at minWidth 90, is 1000+px wide and the card just
  *  scrolls sideways. Nothing is lost — a row click opens the FULL record
  *  as JSON, which is the way to read a wide record on a phone anyway.
+ *
+ *  EVERY TITLE HERE IS DATA: a column is a KEY of the records, written by
+ *  whoever writes the topic, and Tabulator puts a string title into the
+ *  header with innerHTML. So each column carries a `titleFormatter` that
+ *  hands it over as a Text node, and the two formatters return Text nodes
+ *  too -- the name of a snap is what an operator typed. Until gui_treedb
+ *  1.5.4 a record with a key "<img src=x onerror=...>" put an <img> in
+ *  the header, and a snap named so put it in every `uflag` cell. The
+ *  other cells have no formatter: Tabulator's own ("plaintext") escapes.
  ***************************************************************/
 function tune_columns(defs, card, sortable)
 {
@@ -3331,6 +3341,7 @@ function tune_columns(defs, card, sortable)
         .filter((d) => d.field !== "__rec")
         .map((d) => {
             d.headerSort = !!sortable;
+            d.titleFormatter = text_title_formatter;
             d.minWidth = 90;
             d.maxInitialWidth = COL_MAX_INITIAL_WIDTH;
             d.headerFilter = "input";
@@ -3350,11 +3361,11 @@ function tune_columns(defs, card, sortable)
              *  text, so `18-sep` or `immutable` filters too.  */
             if(d.field === "uflag") {
                 let fmt = (v) => fmt_uflag(v, card.get_snaps());
-                d.formatter = (cell) => fmt(cell.getValue());
+                d.formatter = (cell) => text_node(fmt(cell.getValue()));
                 d.headerFilterFunc = (hv, rv) => op_filter(hv, rv) || op_filter(hv, fmt(rv));
             }
             if(d.field === "sflag") {
-                d.formatter = (cell) => fmt_sflag(cell.getValue());
+                d.formatter = (cell) => text_node(fmt_sflag(cell.getValue()));
                 d.headerFilterFunc = (hv, rv) => op_filter(hv, rv) || op_filter(hv, fmt_sflag(rv));
             }
             if(mobile && MOBILE_HIDDEN_COLS.includes(d.field)) {
@@ -5397,4 +5408,8 @@ function register_c_tranger_view()
     return create_gclass(GCLASS_NAME);
 }
 
-export {register_c_tranger_view};
+export {
+    register_c_tranger_view,
+    tune_columns,           /*  for the tests: the columns of a card  */
+    columns_from_row,
+};

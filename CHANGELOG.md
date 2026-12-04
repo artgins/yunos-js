@@ -6,6 +6,43 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.6.1, gui_treedb 1.5.4 (2026-12-04)
+
+- gui_agent, security: what a node answers is text wherever the console paints it. Up to
+  gui_agent 1.6.0 the `header` (or the `id`) of each column of the `schema` of a command
+  answer went into the header of the answer's table as HTML: Tabulator writes a string
+  `title` with `innerHTML`, and the console gave it no `titleFormatter`. The cells were
+  escaped; the header was not. A node, or any yuno behind its agent, could answer a listing
+  with `"header": "<form action=https://... style=position:fixed;inset:0>"` and put a form, a
+  link or an image in the page of the operator, in the origin that holds the session with the
+  control center. The Content-Security-Policy of the page (`script-src 'self'`) stops an
+  inline handler (`onerror`) and a `javascript:` link, so it was markup, not script, as long
+  as the browser enforces the policy. Now every column of an answer carries gobj-ui's
+  `text_title_formatter`, which hands the title over as a Text node. The filter box of each
+  column keeps its name (`yui_tabulator_name_filters()` reads the `title`, which stays a
+  string).
+- gui_agent: a text answer (the `<pre>` of a string payload, of the raw view and of a
+  comment-only answer such as `help`), the names and parameters of the commands of the `?`
+  popover and the commands of the history are handed to `createElement2()` as Text nodes
+  (`text_node()`), not as bare strings. They were text already under
+  `set_strings_are_text(true)`, the mode of the app, but an answer that starts with `<`
+  logged the WARNING meant for a markup string not migrated yet.
+- gui_agent: up to gui_agent 1.6.0 a `schema` with an item that is not a column (a `null`, a
+  number, a text) threw in the action of the answer (`Cannot read properties of null`), and
+  the panel showed nothing. Such an item, and a column whose `id` is not a text, is now
+  left out with one WARNING for the answer. A `header` that is not a text or a number is not
+  used: the column is titled by its `id`.
+- gui_treedb, security: the same hole in the cards of a tranger topic. The columns of a card
+  are the keys of its records, and the `uflag` cell prints the name of a snap: up to
+  gui_treedb 1.5.3 a record with a key that holds markup put it in the header of the card
+  (Rows and Live), and a snap named with markup put it in every `uflag` cell. Now
+  `tune_columns()` gives every column `text_title_formatter`, and the `uflag` and `sflag`
+  formatters return Text nodes. Their header filters still match the printed text.
+- Tests: a real Tabulator under jsdom for both (`c_agent_console.answer_is_text.test.js`,
+  `tranger_view_record_is_text.test.js`): an answer and a record with `<img onerror>`,
+  `<form>` and `<a href="javascript:">` in every place they are painted leave no element in
+  the page.
+
 ## gui_treedb 1.5.3, gui_agent 1.6.0 + gobj-ui ^7.33.0 (2026-12-03)
 
 - Both take gobj-ui 7.33.0 and gobj-js ^7.32.0, and their build tools are raised (vite

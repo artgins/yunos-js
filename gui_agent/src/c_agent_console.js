@@ -23,7 +23,7 @@
  ***********************************************************************/
 import {
     SDATA, SDATA_END, data_type_t,
-    gclass_create, log_error,
+    gclass_create, log_error, log_warning,
     gobj_parent,
     gobj_read_attr, gobj_read_pointer_attr, gobj_write_attr,
     gobj_subscribe_event,
@@ -61,6 +61,7 @@ import {
 } from "@yuneta/gobj-ui/src/yui_tabulator_i18n.js";
 import {yui_table_filter_clear} from "@yuneta/gobj-ui/src/yui_table_filter_clear.js";
 import {yui_table_paging} from "@yuneta/gobj-ui/src/yui_table_standard.js";
+import {text_node, text_title_formatter} from "@yuneta/gobj-ui/src/yui_text.js";
 
 import {TabulatorFull as Tabulator} from "tabulator-tables";
 import {yui_copy_text, yui_copy_table_json} from "@yuneta/gobj-ui/src/yui_clipboard.js";
@@ -895,8 +896,9 @@ function fill_help_popover(gobj)
                    style: "white-space:normal;", title: (cmd && cmd.desc) ? cmd.desc : name,
                    "aria-label": name},
                 [
-                    ["span", {class: "HELP_ITEM_NAME has-text-weight-semibold"}, name],
-                    ["span", {class: "HELP_ITEM_SIG has-text-grey"}, sig]
+                    /*  What the node says its commands are: text  */
+                    ["span", {class: "HELP_ITEM_NAME has-text-weight-semibold"}, text_node(name)],
+                    ["span", {class: "HELP_ITEM_SIG has-text-grey"}, text_node(sig)]
                 ]
             ]
         );
@@ -1035,7 +1037,8 @@ function fill_hist_popover(gobj)
                    title: e.cmd, "aria-label": e.cmd},
                 [
                     ["span", {class: "HISTORY_ITEM_CMD",
-                              style: "flex:1; min-width:0; overflow-wrap:anywhere;"}, e.cmd],
+                              style: "flex:1; min-width:0; overflow-wrap:anywhere;"},
+                        text_node(e.cmd)],
                     ["span", {class: "HISTORY_ITEM_COUNT is-size-7 has-text-grey"}, `×${e.count}`]
                 ]
             ]
@@ -1358,12 +1361,15 @@ function show_data(gobj, data, schema, mode, comment, result)
     if(text === null || text === "") {
         return;
     }
+    /*  The answer of a node is DATA: it goes in as a Text node, which is
+     *  text in every mode of createElement2() -- a bare string that starts
+     *  with '<' is markup there unless the app set strings-are-text.  */
     priv.$data.appendChild(createElement2(
         ["pre", {class: "CONSOLE_RESPONSE_TEXT",
                  style: "margin:0; height:100%; overflow:auto; white-space:pre-wrap; " +
                         "font-size:" + (priv.font_size || get_console_font_size()) + "px; " +
                         "padding:0.5rem;"},
-            text]
+            text_node(text)]
     ));
     set_copy_enabled(gobj, true);   /*  there is text to copy now  */
 }
@@ -1806,19 +1812,52 @@ function destroy_json_view(gobj)
  *  CONTAIN, case ignored, matched against what the cell SHOWS (a
  *  date as written, an object as its json) -- not against the raw
  *  value: a filter on "nov 2026" has to find the row that says it.
+ *
+ *  THE SCHEMA IS DATA OF THE ANSWER, written by the node that gave it
+ *  (or by any yuno behind its agent), and Tabulator puts a string
+ *  `title` into the header with innerHTML. So every column carries a
+ *  `titleFormatter` that hands the title over as a Text node: a
+ *  `header` of "<img src=x onerror=...>" is shown as those characters.
+ *  Until gui_agent 1.6.1 it was an <img> in the page -- or a <form>
+ *  over the whole of it, in the origin that holds the operator's
+ *  session. The cells were already text (cell_scalar_or_json(),
+ *  cell_time(); "tickCross" draws no value). `title` stays the plain
+ *  string: yui_tabulator_name_filters() names each filter box from it,
+ *  through setAttribute.
+ *
+ *  A column that is not one (not an object, an `id` that is not a
+ *  string) is left out and said once per answer: it is the peer's
+ *  schema that is wrong, so a warning.
  ***************************************************************/
 function make_columns_from_schema(schema)
 {
     let columns = [];
+    let refused = 0;
     for(let col of schema) {
-        if(!col.id || col.id[0] === "_") {
+        if(!col || typeof col !== "object" || Array.isArray(col)) {
+            refused++;
+            continue;   /*  Said below  */
+        }
+        if(col.id === undefined || col.id === null || col.id === "") {
+            continue;   /*  no field to show  */
+        }
+        if(typeof col.id !== "string") {
+            refused++;
+            continue;   /*  Said below  */
+        }
+        if(col.id[0] === "_") {
             continue;   /*  internal / hidden column  */
         }
         if(col.fillspace === 0) {
             continue;   /*  explicitly hidden (ycommand: fillspace 0)  */
         }
+        let header = col.id;
+        if((typeof col.header === "string" && col.header !== "") || typeof col.header === "number") {
+            header = String(col.header);
+        }
         let colDef = {
-            title: col.header || col.id,
+            title: header,
+            titleFormatter: text_title_formatter,
             field: col.id,
             headerFilter: "input",
             headerFilterFunc: shown_text_contains,
@@ -1852,6 +1891,9 @@ function make_columns_from_schema(schema)
                 break;
         }
         columns.push(colDef);
+    }
+    if(refused > 0) {
+        log_warning(`${GCLASS_NAME}: ${refused} column(s) of the answer's schema are not columns, left out`);
     }
     return columns;
 }
