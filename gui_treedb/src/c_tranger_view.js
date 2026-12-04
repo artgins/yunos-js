@@ -120,6 +120,7 @@ import {epoch_to_ms, infer_period} from "@yuneta/gobj-ui/src/yui_time.js";
 import {text_node, text_title_formatter} from "@yuneta/gobj-ui/src/yui_text.js";
 
 import {keep_header_filters_named} from "./tabulator_filter_names.js";
+import {yui_csv_downloader} from "./csv_safe.js";
 import {
     treedb_config_get_tranger_views,
     treedb_config_get_live_max,
@@ -4730,9 +4731,12 @@ function ac_export_card(gobj, event, kw, src)
     let name = `${priv.cur_topic}-${key}-${card.mode}.csv`
         .replace(/[^\w.\-]+/g, "_");
     try {
-        /*  Tabulator writes the VISIBLE columns of the loaded rows, header
-         *  filters applied — which is exactly what the user is looking at.  */
-        card.tabulator.download("csv", name);
+        /*  Tabulator hands over the VISIBLE columns of the loaded rows,
+         *  header filters applied — which is exactly what the user is
+         *  looking at. Not its own "csv" writer: a field of a record, or a
+         *  key of one (a column title), that starts like a formula must
+         *  reach a spreadsheet as text (csv_safe.js).  */
+        card.tabulator.download(yui_csv_downloader, name);
     } catch(e) {
         log_error(`${gobj_short_name(gobj)}: CSV export failed: ${e}`);
         show_error(gobj, "export failed");

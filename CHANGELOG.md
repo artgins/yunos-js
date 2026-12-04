@@ -6,6 +6,30 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_treedb 1.5.5 (2026-12-05)
+
+- gui_treedb, security: the CSV a card of `C_TRANGER_VIEW` exports (**Export**) reaches a
+  spreadsheet as data. Up to gui_treedb 1.5.4 it was written by Tabulator's own `"csv"`
+  downloader, which quotes every cell and writes every value as it is, and a spreadsheet reads
+  a cell that starts with `=`, `+`, `-` or `@` as a formula, also inside the quotes. A record
+  is written by whoever feeds the topic (a device, a peer of a gate), so a field
+  `=HYPERLINK("https://...?"&A2,"open")`, or a DDE `=cmd|...`, ran in the spreadsheet of the
+  operator who opened the export. The KEYS of a record are the titles of the columns, and
+  they went out the same way. Now the card downloads with `yui_csv_downloader`
+  (`src/csv_safe.js`): a text that starts with one of the four, or with a tab, a carriage
+  return or a line feed (behind any blanks), gets a single quote in front, the rule of OWASP
+  ("CSV Injection"), with one exception: a text that is a plain number (`"-5"`, `"+3.2"`,
+  `"-1e3"`) is left as it is, and a value that is a number is never touched, so a negative
+  value is still a number in the spreadsheet. What a user sees: `'-pending` and
+  `'+34 600 123 456`, with the quote, in the spreadsheet and in any program that reads the CSV
+  back; nothing takes the quote off. For data with none of these the file is byte for byte
+  the one of 1.5.4. Tests: `csv_safe.test.js` (a real Tabulator in jsdom).
+- gui_treedb: `csv_safe.js` is the twin of gobj-ui's `src/yui_csv.js`, which arrives with
+  gobj-ui 7.33.1. Until this yuno takes that version, the CSV of the topic tables of a
+  treedb (`C_YUI_TREEDB_TOPIC_WITH_FORM`, the library's view) is still written by Tabulator's
+  own downloader. When the range reaches `^7.33.1`, `c_tranger_view.js` imports the library's
+  module and `csv_safe.js` goes.
+
 ## gui_agent 1.6.1, gui_treedb 1.5.4 (2026-12-04)
 
 - gui_agent, security: what a node answers is text wherever the console paints it. Up to

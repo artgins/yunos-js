@@ -106,7 +106,14 @@ the **gobj-ui V2 declarative shell** (`C_YUI_SHELL`/`C_YUI_NAV`).
   full record JSON in the shell dialog, with a **Copy** button; a card's
   **Export** downloads what its table HOLDS as CSV (the loaded page / the live
   buffer — not the key: a server-side dump of millions of records is not
-  something this SPA can stream). A card's **Share** copies a link that
+  something this SPA can stream). In that CSV a text that starts with `=`,
+  `+`, `-` or `@` (or a tab, a carriage return, a line feed) has a single
+  quote in front, in the cells and in the column titles, because a
+  spreadsheet would run it as a formula: a field `=HYPERLINK("http://x","ok")`
+  is written `'=HYPERLINK("http://x","ok")` and `-pending` is `'-pending`.
+  A number, and a text that is a plain number (`-5`, `+3.2`), stay as they
+  are. The quote is part of the cell, also for a program that reads the CSV
+  back: what must come back byte for byte is the record JSON. A card's **Share** copies a link that
   **rebuilds it** — the URL segment carries the topic AND the card
   (`<topic>~<base64url of {key, mode, match_cond}>`, one path segment), so
   "look at key X between A and B" is a link instead of a paragraph of
