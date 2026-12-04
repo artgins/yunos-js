@@ -94,6 +94,7 @@ import {
     gobj_unsubscribe_event,
     gobj_publish_event,
     gobj_send_event,
+    gobj_post_event,
     gobj_change_state,
     gobj_command,
     gobj_current_state, gobj_is_destroying,
@@ -2882,7 +2883,8 @@ function add_card(gobj, key, mode, match_cond, restoring)
         live_max: cfg ? treedb_config_get_live_max(cfg) : LIVE_MAX_DEFAULT,
         iterator_id: null, rt_id: null, subscribed: false,
         built: false, seeded: false, pending: [],
-        paused: false, held: []   /*  Live: records that arrived while paused  */
+        paused: false, held: [],  /*  Live: records that arrived while paused  */
+        batch: [], flush_posted: false  /*  Live: the rows of this turn (push_live_record)  */
     };
 
     /*  p-2: the card is a .box with p-0 (the header band must run edge to
@@ -3251,9 +3253,7 @@ function mount_live_table(gobj, card, $table)
         card.built = true;
         let pend = card.pending;
         card.pending = [];
-        for(let row of pend) {
-            push_live_row(card, row);
-        }
+        push_live_rows(card, pend);
         requestAnimationFrame(function() {
             try {
                 table.redraw(true);
@@ -3401,8 +3401,15 @@ function columns_from_row(row, card)
  *  Feed a live record into a card: buffer until the table is built (or
  *  while the card is PAUSED), then prepend (newest on top) and trim to the
  *  card's live_max.
+ *
+ *  The rows of ONE TURN go to the table together: each record used to be
+ *  an addData() of its own (a redraw), a getRows() (a list of every row)
+ *  and a delete per row over the cap (a redraw each). The record is kept
+ *  in the card's `batch` and the card asks for its flush with an event
+ *  the gobj posts to itself (EV_FLUSH_LIVE): every record that comes
+ *  before it is delivered is in that one flush.
  ***************************************************************/
-function push_live_record(card, record, key)
+function push_live_record(gobj, card, record, key)
 {
     if(!card.tabulator) {
         return;
@@ -3413,45 +3420,86 @@ function push_live_record(card, record, key)
         return;
     }
     if(card.paused) {
-        /*  Held, not dropped: pausing to read a row must not cost you the rows
-         *  that land while you read it. Capped like the table — a pause left
-         *  on for an hour is not a licence to grow without bound.  */
-        card.held.push(row);
-        if(card.held.length > card.live_max) {
-            card.held.shift();
-        }
+        hold_live_row(card, row);
         update_live_count(card);
         return;
     }
-    push_live_row(card, row);
+    card.batch.push(row);
+    if(card.batch.length > card.live_max) {
+        card.batch.shift();     /*  the table would not keep it either  */
+    }
+    if(card.flush_posted) {
+        return;
+    }
+    card.flush_posted = true;
+    if(gobj_post_event(gobj, "EV_FLUSH_LIVE", {key: card.key, mode: card.mode}, gobj) < 0) {
+        /*  Error already logged. Not posted: written now, as before.  */
+        card.flush_posted = false;
+        let batch = card.batch;
+        card.batch = [];
+        push_live_rows(card, batch);
+    }
 }
 
-function push_live_row(card, row)
+/*  Held, not dropped: pausing to read a row must not cost you the rows
+ *  that land while you read it. Capped like the table — a pause left
+ *  on for an hour is not a licence to grow without bound.  */
+function hold_live_row(card, row)
+{
+    card.held.push(row);
+    if(card.held.length > card.live_max) {
+        card.held.shift();
+    }
+}
+
+/***************************************************************
+ *  Write rows into a Live table, given oldest first: all of them in one
+ *  addData() (the newest ends on top), then the rows over the cap are
+ *  deleted from the bottom with the redraw blocked, so the trim is one
+ *  redraw however many it deletes.
+ ***************************************************************/
+function push_live_rows(card, rows)
 {
     let table = card.tabulator;
-    if(!table) {
+    if(!table || !rows.length) {
         return;
+    }
+    if(rows.length > card.live_max) {
+        rows = rows.slice(rows.length - card.live_max);
     }
     if(!card.seeded) {
         card.seeded = true;
         try {
-            table.setColumns(columns_from_row(row, card));
+            table.setColumns(columns_from_row(rows[0], card));
         } catch(e) {
             log_warning(`${GCLASS_NAME}: table gone: ${e}`);
         }
     }
-    Promise.resolve(table.addData([row], true)).then(function() {
+    /*  addData(rows, true) leaves the rows on top in the order given:
+     *  newest first.  */
+    let newest_first = rows.slice().reverse();
+    Promise.resolve(table.addData(newest_first, true)).then(function() {
         let over = table.getDataCount() - card.live_max;
         if(over > 0) {
-            let rows = table.getRows();
-            for(let i = 0; i < over; i++) {
-                let r = rows[rows.length - 1 - i];
-                if(r) {
-                    try {
-                        r.delete();
-                    } catch(e) {
-                        log_warning(`${GCLASS_NAME}: gone: ${e}`);
+            let all = table.getRows();
+            let blocked = over > 1;     /*  one delete is one redraw already  */
+            if(blocked) {
+                table.blockRedraw();
+            }
+            try {
+                for(let i = 0; i < over; i++) {
+                    let r = all[all.length - 1 - i];
+                    if(r) {
+                        try {
+                            r.delete();
+                        } catch(e) {
+                            log_warning(`${GCLASS_NAME}: gone: ${e}`);
+                        }
                     }
+                }
+            } finally {
+                if(blocked) {
+                    table.restoreRedraw();
                 }
             }
         }
@@ -4668,12 +4716,19 @@ function ac_toggle_pause(gobj, event, kw, src)
 
     card.paused = !card.paused;
 
+    if(card.paused && card.batch.length) {
+        /*  The rows of this turn, not written yet: held, ahead of the
+         *  ones that come while it is paused.  */
+        let batch = card.batch;
+        card.batch = [];
+        for(let row of batch) {
+            hold_live_row(card, row);
+        }
+    }
     if(!card.paused) {
         let held = card.held;
         card.held = [];
-        for(let row of held) {
-            push_live_row(card, row);
-        }
+        push_live_rows(card, held);
     }
     update_live_count(card);
     paint_pause_button(card);
@@ -5191,7 +5246,7 @@ function ac_tranger_record_added(gobj, event, kw, src)
             continue;
         }
         if(rt_id && card.rt_id === rt_id) {
-            push_live_record(card, record, key);
+            push_live_record(gobj, card, record, key);
         }
     }
 
@@ -5203,6 +5258,36 @@ function ac_tranger_record_added(gobj, event, kw, src)
     if(topic === priv.cur_topic && is_new_rowid(gobj, key, rowid)) {
         bump_key_count(gobj, key);
     }
+    return 0;
+}
+
+/************************************************************
+ *  The rows a Live card kept in this turn, to its table
+ *  (push_live_record). kw: {key, mode}, the card's identity.
+ *
+ *  Declared in every state, as the event that feeds it: the card may
+ *  have been closed since (a topic switch, the session), and then
+ *  there is nothing to write -- quietly, it is no error of anybody.
+ *  A card PAUSED since holds the rows instead, as it holds the
+ *  records that arrive while it is paused.
+ ************************************************************/
+function ac_flush_live(gobj, event, kw, src)
+{
+    let card = find_card(gobj, (kw && kw.key) || "", (kw && kw.mode) || "");
+    if(!card || card.mode !== "live") {
+        return 0;
+    }
+    card.flush_posted = false;
+    let batch = card.batch;
+    card.batch = [];
+    if(card.paused) {
+        for(let row of batch) {
+            hold_live_row(card, row);
+        }
+        update_live_count(card);
+        return 0;
+    }
+    push_live_rows(card, batch);
     return 0;
 }
 
@@ -5289,6 +5374,7 @@ function create_gclass(gclass_name)
         ["ST_DISCONNECTED", [
             ["EV_MT_COMMAND_ANSWER",    ac_mt_command_answer,     null],
             ["EV_TRANGER_RECORD_ADDED", ac_tranger_record_added,  null],
+            ["EV_FLUSH_LIVE",           ac_flush_live,            null],
             ["EV_PAGE_TIMEOUT",         ac_page_timeout,          null],
             ["EV_COPY_DONE",            ac_copy_done,             null],
             ["EV_COPY_RESET",           ac_copy_reset,            null],
@@ -5300,6 +5386,7 @@ function create_gclass(gclass_name)
         ["ST_LOADING_TOPICS", [
             ["EV_MT_COMMAND_ANSWER",    ac_mt_command_answer,     null],
             ["EV_TRANGER_RECORD_ADDED", ac_tranger_record_added,  null],
+            ["EV_FLUSH_LIVE",           ac_flush_live,            null],
             ["EV_PAGE_TIMEOUT",         ac_page_timeout,          null],
             ["EV_COPY_DONE",            ac_copy_done,             null],
             ["EV_COPY_RESET",           ac_copy_reset,            null],
@@ -5312,6 +5399,7 @@ function create_gclass(gclass_name)
         ["ST_TOPIC_SELECTED", [
             ["EV_MT_COMMAND_ANSWER",    ac_mt_command_answer,     null],
             ["EV_TRANGER_RECORD_ADDED", ac_tranger_record_added,  null],
+            ["EV_FLUSH_LIVE",           ac_flush_live,            null],
             ["EV_PAGE_TIMEOUT",         ac_page_timeout,          null],
             ["EV_ON_OPEN",              ac_transport_open,        null],
             ["EV_ON_CLOSE",             ac_transport_closed,      null],
@@ -5351,6 +5439,7 @@ function create_gclass(gclass_name)
     const event_types = [
         ["EV_MT_COMMAND_ANSWER",    event_flag_t.EVF_PUBLIC_EVENT],
         ["EV_TRANGER_RECORD_ADDED", event_flag_t.EVF_PUBLIC_EVENT],
+        ["EV_FLUSH_LIVE",           0],     /*  internal, posted to itself  */
         ["EV_PAGE_TIMEOUT",         0],
         ["EV_ON_OPEN",              0],
         ["EV_ON_CLOSE",             0],

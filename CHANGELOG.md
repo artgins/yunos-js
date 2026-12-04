@@ -6,6 +6,58 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.6.2, gui_treedb 1.5.6 (2026-12-05)
+
+Performance, measured in Chromium (headless, one core, alternated runs, mean and range).
+No library moves: both yunos stay on gobj-ui `^7.33.0` and gobj-js `^7.32.0`.
+
+- gui_agent, performance: a reading of a yuno paints what it changes. `C_AGENT_MONITOR`
+  ended each reading (two or three per yuno and period) in `render_status()`, which writes
+  the whole status line and the tools and the switch of EVERY card, and it wrote the table
+  of counters of the yuno's card again with each of them, also in the graph mode, where no
+  card is on screen. Now a reading paints its card, the time of the last reading and, with
+  a cpu reading, the memory of the nodes (`paint_reading_status()`); the table of counters
+  is written in the cards mode, when the counters are other ones or the language is; the
+  formatter of the clock is kept by language and time zone. What a reading does not change
+  is painted where it changes (the session, the scenario, the permissions, a control, the
+  view mode, the language), as before. With 40 yunos, one period of readings (80) went
+  from 41.3 ms (34.9-52.1) to 7.0 ms (5.6-7.9) in the graph mode and from 53.9 ms
+  (45.4-69.4) to 22.8 ms (16.6-31.6) in the cards mode; with 10 yunos, from 7.8 ms to 2.5 ms
+  and from 12.5 ms to 7.7 ms: the cost grew with the square of the yunos and now grows with
+  the yunos. Tests: `c_scenarios.wiring.test.js` ("a reading paints what it changes, and
+  nothing else").
+- gui_treedb, performance: a Live card of `C_TRANGER_VIEW` writes the records of one turn
+  together. Each `EV_TRANGER_RECORD_ADDED` was an `addData()` of its own on the card's
+  Tabulator (a redraw), a `getRows()` and a delete per row over the cap (a redraw each).
+  The record is now kept in the card and the view posts `EV_FLUSH_LIVE {key, mode}` to
+  itself (a new internal event, declared in every state as the event that feeds it): every
+  record that comes before it is delivered goes in one `addData()`, newest on top as
+  before, and the rows over `live_max` are deleted with the redraw blocked. A card paused
+  in the same turn holds the rows instead, in order; a card closed in it takes the flush
+  quietly. 400 records into a card of 200: at 5 a turn, 17.7 s (17.3-18.4) of main thread
+  became 4.2 s (3.9-4.5); at 20 a turn, 16.7 s became 1.4 s; at 100 a turn, 15.9 s became
+  0.56 s. At one record a turn it is what it was (26.3 s (21.1-33.0) and 28.3 s
+  (23.0-34.4), inside the noise): a record alone in its turn is still one redraw, and
+  Tabulator's redraw of a `fitDataFill` table is the cost (some 65 ms a record in headless
+  Chromium). Tests: `tranger_view_live_batch.wiring.test.js` (a real Tabulator in jsdom).
+- gui_agent, gui_treedb, build: the bundle is three chunks by who changes them --
+  `vendor` (the third-party libraries), `yuneta` (gobj-js and gobj-ui) and `index` (the
+  app) -- where it was one file (`chunk_of()` in each `vite.config.js`). The page loads the
+  three before the login, the same bytes as before (gui_agent 1,353 kB of JavaScript on
+  the wire, gzip; gui_treedb 1,178 kB): a first visit gains nothing. A release does: a
+  chunk that did not change keeps its name and the browser its copy, so after a release
+  of the app alone a browser that had the page downloads 131 kB instead of 1,352 kB
+  (gui_agent; `index` is 132 kB gzip, `yuneta` 283 kB, `vendor` 956 kB) and 70 kB instead
+  of 1,177 kB (gui_treedb; 70, 255 and 868 kB), and after a raise of gobj-ui `index` and
+  `yuneta`. The stylesheet is still one file with its rules in the order of before (byte
+  for byte the one of the build before, checked); the colour picker of the json editor is
+  still loaded when one is opened. `index-*.js` is still the first script of `index.html`
+  and its name still changes with any change of the page, so what reads it to tell a
+  deployed build (gobj-ui's `npm run deploy-round`) reads the same thing. What loads
+  before the login is NOT reduced by this: that needs the views to be imported when they
+  are opened (G6 is 404 kB gzip, the json editor 301 kB, xterm 88 kB of gui_agent's
+  1,353 kB), a change of how the gclasses of a route are registered, not made here.
+
 ## gui_treedb 1.5.5 (2026-12-05)
 
 - gui_treedb, security: the CSV a card of `C_TRANGER_VIEW` exports (**Export**) reaches a

@@ -100,7 +100,10 @@ the **gobj-ui V2 declarative shell** (`C_YUI_SHELL`/`C_YUI_NAV`).
   record, which a per-key card does not need. A Live card can be **paused**
   without closing its feed — the records that arrive meanwhile are held (capped
   like the table) and flushed on resume, so pausing to read a row does not cost
-  you the rows that land while you read it. Per-column header
+  you the rows that land while you read it. The records that arrive in one
+  turn are written to the table together (one `addData`, the view's
+  `EV_FLUSH_LIVE` posted to itself), so a feed that brings many at once
+  redraws the card once. Per-column header
   filters accept a comparison operator (`>200`, `<=5`, `=ok`) or a plain
   substring and filter the loaded rows client-side (no polling). A row opens the
   full record JSON in the shell dialog, with a **Copy** button; a card's
