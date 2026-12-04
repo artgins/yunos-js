@@ -6,6 +6,11 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_treedb 1.5.4: maplibre-gl ^6.21.0 (2026-12-04)
+
+- gui_treedb takes maplibre-gl ^6.21.0, i18next ^27.2.11 and @rollup/plugin-terser ^1.1.0.
+  maplibre-gl 6.21.0 has no breaking change. `npm audit` finds nothing. Deployed.
+
 ## gui_treedb 1.5.3, gui_agent 1.6.0 + gobj-ui ^7.33.0 (2026-12-03)
 
 - Both take gobj-ui 7.33.0 and gobj-js ^7.32.0, and their build tools are raised (vite
