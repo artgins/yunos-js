@@ -525,6 +525,7 @@ let PRIVATE_DATA = {
     run_state:      null,   /*  running | paused | stopped | null (not known): what its actions left  */
     run_state_asked: false, /*  the runs were asked to learn it, and no control said it since  */
     charts_held:    false,  /*  a period went by without a row: the next one starts a gap  */
+    charts_rows:    -1,     /*  how many of `rows` the charts hold, in order (-1: not loaded)  */
     cc_watch:       null,   /*  false: the control center has no watch-scenario (older), ask through command-agent  */
     route_id:       "",     /*  the scenario id in the url of the live tab (its subpath)  */
     on_route:       false,  /*  the shell is on this view's route  */
@@ -1055,6 +1056,7 @@ function reset_model(gobj)
     let priv = gobj.priv;
     priv.model = {};
     priv.rows = [];
+    priv.charts_rows = -1;
     priv.last_tick = 0;
     if(priv.scenario) {
         for(let y of priv.scenario.yunos) {
@@ -1084,6 +1086,7 @@ function destroy_charts(gobj)
     clear_node(priv.$queue_box);
     clear_node(priv.$mem_box);
     clear_node(priv.$disk_box);
+    priv.charts_rows = -1;
 }
 
 function gobj_start_charts(gobj)
@@ -1150,6 +1153,7 @@ function load_charts(gobj)
     if(!priv.rows.length || priv.view_mode !== "graph") {
         return;
     }
+    priv.charts_rows = priv.rows.length;
     if(priv.rate_chart) {
         gobj_send_event(priv.rate_chart, "EV_LOAD_DATA", priv.rows, gobj);
     }
@@ -1165,6 +1169,37 @@ function load_charts(gobj)
     if(priv.disk_chart) {
         gobj_send_event(priv.disk_chart, "EV_LOAD_DATA", priv.rows, gobj);
     }
+}
+
+/*  The rows of one period, to charts that hold all the rows before
+ *  them: `added` rows at the end of the history, `dropped` gone from
+ *  its front (the window). The whole history went to every chart each
+ *  period (EV_LOAD_DATA), to be turned into columns again; only when
+ *  the charts do not hold exactly the rows before (they were not loaded:
+ *  the cards mode, new charts, a history cleared) does it go again.  */
+function feed_charts(gobj, held_before, added, dropped)
+{
+    let priv = gobj.priv;
+    if(!priv.rows.length || priv.view_mode !== "graph") {
+        return;
+    }
+    if(priv.charts_rows !== held_before || held_before <= 0 || dropped > held_before) {
+        load_charts(gobj);
+        return;
+    }
+    let kw = {rows: priv.rows.slice(priv.rows.length - added), drop: dropped};
+    let failed = false;
+    for(let k of ["rate_chart", "cpu_chart", "queue_chart", "mem_chart", "disk_chart"]) {
+        if(priv[k] && gobj_send_event(priv[k], "EV_APPEND_DATA", kw, gobj) < 0) {
+            failed = true;      /*  Error already logged by the chart  */
+        }
+    }
+    if(failed) {
+        priv.charts_rows = -1;
+        load_charts(gobj);
+        return;
+    }
+    priv.charts_rows = priv.rows.length;
 }
 
 /***************************************************************
@@ -2061,6 +2096,7 @@ function poll_tick(gobj)
          *  reading keeps its own phase against this timer.  */
         let fresh_from = now - 1.5 * (now - priv.last_tick);
         let row = {tm: Date.now() / 1000};
+        let held_before = priv.rows.length;
         if(priv.charts_held && priv.rows.length) {
             /*  The time the charts were held is a gap, not a line drawn
              *  from the last run to this one.  */
@@ -2088,10 +2124,11 @@ function poll_tick(gobj)
             row["disk:" + y.key] = (fresh_cpu && typeof m.res.disk_pct === "number") ? m.res.disk_pct : null;
         }
         priv.rows.push(row);
+        let added = priv.rows.length - held_before;
         let config = gobj_read_attr(gobj, "config_svc");
         let window_min = config ? agent_config_get_monitor(config).window : 15;
         prune_history(priv.rows, row.tm, window_min * 60);
-        load_charts(gobj);
+        feed_charts(gobj, held_before, added, held_before + added - priv.rows.length);
     }
     priv.last_tick = now;
 

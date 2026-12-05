@@ -6,6 +6,26 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.6.2, gui_treedb 1.5.6 + gobj-ui ^7.33.2 (2026-12-05)
+
+- gui_agent, performance: each period, the charts of the Monitor get the rows of the
+  period, not the whole history. `C_AGENT_MONITOR` sent every row of the window to each
+  chart with `EV_LOAD_DATA`, and `C_YUI_UPLOT` turned all of them into columns again. It now
+  sends `EV_APPEND_DATA {rows, drop}` (gobj-ui 7.33.2): the rows of the period, and the
+  number of rows that the window left behind. The view keeps the number of rows that the
+  charts hold (`charts_rows`). When that number is not the rows before the period, the
+  view loads the whole history, as before. This occurs in the cards mode, with new charts,
+  after the history is cleared, and when a chart refuses the event. The audit of 7.33.0
+  measured a period of 40 yunos with 900 rows of history in Chromium (headless, one core,
+  8 alternated rounds): 38.9 ms (34.8-41.4) became 28.3 ms (24.7-31.4). With 10 yunos the
+  difference is inside the noise (8.8 ms and 8.1 ms). Test: `c_scenarios.wiring.test.js`
+  ("the charts of the graph mode").
+- gui_treedb: the CSV export of a card uses `yui_csv_downloader` of gobj-ui 7.33.2
+  (`src/yui_csv.js`), and `src/csv_safe.js`, its twin, is removed. The code is the same,
+  and gobj-ui tests it with a real Tabulator. `csv_export.test.js` keeps the test of this
+  yuno: no view downloads with Tabulator's own `csv`, and the cards import the downloader
+  of gobj-ui.
+
 ## gui_agent 1.6.1, gui_treedb 1.5.5 (2026-12-05)
 
 From the audit of 7.33.0: what a node answers is text, a CSV export writes no formula, and

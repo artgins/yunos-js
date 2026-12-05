@@ -119,9 +119,9 @@ import {yui_shell_of} from "@yuneta/gobj-ui/src/c_yui_shell.js";
 import {yui_toolbar, yui_toolbar_icon} from "@yuneta/gobj-ui/src/yui_toolbar.js";
 import {epoch_to_ms, infer_period} from "@yuneta/gobj-ui/src/yui_time.js";
 import {text_node, text_title_formatter} from "@yuneta/gobj-ui/src/yui_text.js";
+import {yui_csv_downloader} from "@yuneta/gobj-ui/src/yui_csv.js";
 
 import {keep_header_filters_named} from "./tabulator_filter_names.js";
-import {yui_csv_downloader} from "./csv_safe.js";
 import {
     treedb_config_get_tranger_views,
     treedb_config_get_live_max,
@@ -4790,7 +4790,7 @@ function ac_export_card(gobj, event, kw, src)
          *  header filters applied — which is exactly what the user is
          *  looking at. Not its own "csv" writer: a field of a record, or a
          *  key of one (a column title), that starts like a formula must
-         *  reach a spreadsheet as text (csv_safe.js).  */
+         *  reach a spreadsheet as text (gobj-ui's yui_csv.js).  */
         card.tabulator.download(yui_csv_downloader, name);
     } catch(e) {
         log_error(`${gobj_short_name(gobj)}: CSV export failed: ${e}`);

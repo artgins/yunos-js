@@ -131,6 +131,8 @@ const {validate_scenario} = await import("./monitor_helpers.js");
 const logged = [];
 const sent = [];
 const chart_loads = [];
+const chart_appends = [];
+const refuse_appends = {on: false};
 
 function iev_command_parser(gobj, command, kw, src)
 {
@@ -213,9 +215,16 @@ beforeAll(() => {
             }, null]
         ]]],
         {}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
-    gclass_create("C_YUI_UPLOT", [["EV_ADD_SERIE", 0], ["EV_LOAD_DATA", 0]],
+    gclass_create("C_YUI_UPLOT", [["EV_ADD_SERIE", 0], ["EV_LOAD_DATA", 0], ["EV_APPEND_DATA", 0]],
         [["ST_IDLE", [["EV_ADD_SERIE", () => 0, null], ["EV_LOAD_DATA", (gobj, event, kw) => {
             chart_loads.push({chart: gobj_name(gobj), rows: Array.isArray(kw) ? kw.length : -1});
+            return 0;
+        }, null], ["EV_APPEND_DATA", (gobj, event, kw) => {
+            if(refuse_appends.on) {
+                return -1;
+            }
+            chart_appends.push({chart: gobj_name(gobj), rows: kw.rows.length, drop: kw.drop,
+                tm: kw.rows.map((r) => r.tm)});
             return 0;
         }, null]]]],
         {}, 0, [
@@ -1936,10 +1945,88 @@ describe("the charts of the graph mode", () => {
             ["rate_chart", mon.priv.rows.length], ["cpu_chart", mon.priv.rows.length],
             ["mem_chart", mon.priv.rows.length], ["disk_chart", mon.priv.rows.length]
         ]);
+        /*  The next period: its row alone goes to the charts, which hold
+         *  the ones before (gobj-ui 7.33.2, EV_APPEND_DATA)  */
         chart_loads.length = 0;
+        chart_appends.length = 0;
         gobj_send_event(mon, "EV_TIMEOUT_PERIODIC", {}, mon);
-        expect(chart_loads.map((l) => l.chart)).toEqual(["rate_chart", "cpu_chart", "mem_chart", "disk_chart"]);
+        expect(chart_loads).toEqual([]);
+        const last = mon.priv.rows[mon.priv.rows.length - 1].tm;
+        expect(chart_appends.map((a) => [a.chart, a.rows, a.drop, a.tm])).toEqual([
+            ["rate_chart", 1, 0, [last]], ["cpu_chart", 1, 0, [last]],
+            ["mem_chart", 1, 0, [last]], ["disk_chart", 1, 0, [last]]
+        ]);
+        expect(mon.priv.charts_rows).toBe(mon.priv.rows.length);
         expect(errors()).toEqual([]);
+    });
+
+    test("the rows the window left behind are dropped from the charts with the new row", () => {
+        const mon = new_monitor();
+        const direct = Object.assign({}, SAVED, {agent_url: "wss://agent.example.com:1993"});
+        delete direct.node;
+        agent_config_set_monitor(config, {scenario: validate_scenario(direct).scenario, source: "local"});
+        gobj_send_event(mon, "EV_ON_OPEN", {}, mlink);
+        gobj_send_event(mon, "EV_TIMEOUT_PERIODIC", {}, mon);
+        gobj_send_event(mon, "EV_TIMEOUT_PERIODIC", {}, mon);
+        gobj_send_event(mon, "EV_TIMEOUT_PERIODIC", {}, mon);
+        expect(mon.priv.rows.length).toBeGreaterThan(1);
+        /*  Two rows of the history are older than the window now  */
+        const window_s = agent_config_get_monitor(config).window * 60;
+        mon.priv.rows[0].tm -= window_s + 10;
+        mon.priv.rows[1].tm -= window_s + 5;
+        const held = mon.priv.rows.length;
+        chart_loads.length = 0;
+        chart_appends.length = 0;
+        gobj_send_event(mon, "EV_TIMEOUT_PERIODIC", {}, mon);
+        expect(mon.priv.rows.length).toBe(held - 1);
+        expect(chart_loads).toEqual([]);
+        expect(chart_appends.map((a) => [a.rows, a.drop])).toEqual([[1, 2], [1, 2], [1, 2], [1, 2]]);
+        expect(errors()).toEqual([]);
+    });
+
+    test("a history cleared, or new charts, is loaded whole again", () => {
+        const mon = new_monitor();
+        const direct = Object.assign({}, SAVED, {agent_url: "wss://agent.example.com:1993"});
+        delete direct.node;
+        agent_config_set_monitor(config, {scenario: validate_scenario(direct).scenario, source: "local"});
+        gobj_send_event(mon, "EV_ON_OPEN", {}, mlink);
+        gobj_send_event(mon, "EV_TIMEOUT_PERIODIC", {}, mon);
+        gobj_send_event(mon, "EV_TIMEOUT_PERIODIC", {}, mon);
+        gobj_send_event(mon, "EV_TIMEOUT_PERIODIC", {}, mon);
+
+        gobj_send_event(mon, "EV_CLEAR_HISTORY", {}, mon);
+        expect(mon.priv.rows).toEqual([]);
+        expect(mon.priv.charts_rows).toBe(-1);
+        chart_loads.length = 0;
+        chart_appends.length = 0;
+        gobj_send_event(mon, "EV_TIMEOUT_PERIODIC", {}, mon);
+        expect(chart_loads.map((l) => l.rows)).toEqual([1, 1, 1, 1]);
+        expect(chart_appends).toEqual([]);
+        gobj_send_event(mon, "EV_TIMEOUT_PERIODIC", {}, mon);
+        expect(chart_appends.length).toBe(4);
+        expect(errors()).toEqual([]);
+    });
+
+    test("a chart that refuses the row gets the whole history again", () => {
+        const mon = new_monitor();
+        const direct = Object.assign({}, SAVED, {agent_url: "wss://agent.example.com:1993"});
+        delete direct.node;
+        agent_config_set_monitor(config, {scenario: validate_scenario(direct).scenario, source: "local"});
+        gobj_send_event(mon, "EV_ON_OPEN", {}, mlink);
+        gobj_send_event(mon, "EV_TIMEOUT_PERIODIC", {}, mon);
+        gobj_send_event(mon, "EV_TIMEOUT_PERIODIC", {}, mon);
+        chart_loads.length = 0;
+        chart_appends.length = 0;
+        refuse_appends.on = true;
+        try {
+            gobj_send_event(mon, "EV_TIMEOUT_PERIODIC", {}, mon);
+        } finally {
+            refuse_appends.on = false;
+        }
+        expect(chart_appends).toEqual([]);
+        expect(chart_loads.map((l) => l.rows)).toEqual(
+            [mon.priv.rows.length, mon.priv.rows.length, mon.priv.rows.length, mon.priv.rows.length]);
+        expect(mon.priv.charts_rows).toBe(mon.priv.rows.length);
     });
 });
 
