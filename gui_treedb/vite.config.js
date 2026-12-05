@@ -12,6 +12,47 @@ import { defineConfig } from "vite";
 import { yunetaHtmlPlugin } from "@yuneta/gobj-ui/vite-plugin-yuneta-html.js";
 import { yunetaLicensesPlugin } from "@yuneta/gobj-ui/vite-plugin-yuneta-licenses.js";
 
+/***********************************************************************
+ *  The chunks of the bundle, by WHO changes them:
+ *
+ *      vendor      the third-party libraries (G6, the json editor,
+ *                  Tabulator, ...): they change when a dependency is
+ *                  raised;
+ *      yuneta      @yuneta/gobj-js and @yuneta/gobj-ui: they change when
+ *                  the library is raised;
+ *      index       this app: it changes with every release.
+ *
+ *  It was ONE file, so every release of the app -- a line of a view --
+ *  gave the browser the whole of it to download again. The name of a
+ *  chunk carries the hash of its content: a chunk that did not change
+ *  keeps its name, and the browser its copy.
+ *
+ *  The page still loads all of them before the login: this changes what
+ *  a returning user downloads after a release, not what a first visit
+ *  does. By the LAST node_modules of the path: a copy nested under
+ *  @yuneta/gobj-ui is still the third party's.
+ ***********************************************************************/
+function chunk_of(id)
+{
+    if(/\.css($|\?)/.test(id)) {
+        /*  No stylesheet goes to a chunk: see cssCodeSplit below.  */
+        return undefined;
+    }
+    const at = id.lastIndexOf("/node_modules/");
+    if(at < 0) {
+        return undefined;
+    }
+    if(id.startsWith("vanilla-picker/", at + "/node_modules/".length)) {
+        /*  The json editor loads its colour picker when one is opened:
+         *  it stays a chunk of its own, loaded then.  */
+        return undefined;
+    }
+    if(id.startsWith("@yuneta/", at + "/node_modules/".length)) {
+        return "yuneta";
+    }
+    return "vendor";
+}
+
 export default defineConfig({
     resolve: {
         /*
@@ -45,7 +86,18 @@ export default defineConfig({
         /*  The maps stay in dist/ (to decode a stack sent by the remote
          *  log) but carry no sourceMappingURL and are not deployed.  */
         sourcemap: "hidden",
-        chunkSizeWarningLimit: 6000
+        chunkSizeWarningLimit: 6000,
+        /*  ONE stylesheet, with its rules in the order of the imports,
+         *  as before the chunks (chunk_of() assigns no stylesheet to a
+         *  chunk). Written by chunk, the rules of gobj-ui would come
+         *  after Bulma's and Tabulator's instead of before, and a rule
+         *  that wins by its place would stop winning.  */
+        cssCodeSplit: false,
+        rollupOptions: {
+            output: {
+                manualChunks: chunk_of
+            }
+        }
     },
     server: {
         watch: {

@@ -1,7 +1,7 @@
 {
   "name": "gui-agent",
   "private": true,
-  "version": "1.6.0",
+  "version": "1.6.1",
   "license": "MIT",
   "type": "module",
   "description": "Yuneta Agent Console — web SPA (gobj-ui v2 declarative shell) to operate yuneta agents: control-plane CLI, treedb, stats. Connection and auth URLs are configured by the user and stored locally in the browser (no private data committed).",
@@ -26,13 +26,13 @@
     "@yuneta/gobj-js": "^7.32.0",
     "@yuneta/gobj-ui": "^7.33.0",
     "bulma": "^1.0.4",
-    "i18next": "^27.2.10",
+    "i18next": "^27.2.11",
     "tabulator-tables": "^6.7.1",
     "tom-select": "^2.7.0",
     "vanilla-jsoneditor": "^3.13.1"
   },
   "devDependencies": {
-    "@rollup/plugin-terser": "^1.0.2",
+    "@rollup/plugin-terser": "^1.1.0",
     "@vitest/coverage-v8": "^5.1.2",
     "acorn": "^8.19.0",
     "jsdom": "^31.0.1",

@@ -1942,3 +1942,141 @@ describe("the charts of the graph mode", () => {
         expect(errors()).toEqual([]);
     });
 });
+
+/*
+ *  A reading of one yuno ended in render_status(): the whole status
+ *  line, and the tools and the switch of EVERY card, written again two
+ *  or three times per yuno and period; and the table of counters of its
+ *  card was written again with each of them, in the graph mode too,
+ *  where no card is on screen.
+ */
+describe("a reading paints what it changes, and nothing else", () => {
+    function direct_monitor(mode)
+    {
+        const mon = new_monitor();
+        const direct = Object.assign({}, SAVED, {agent_url: "wss://agent.example.com:1993",
+            view: {mode: mode}});
+        delete direct.node;
+        agent_config_set_monitor(config, {scenario: validate_scenario(direct).scenario, source: "local"});
+        gobj_send_event(mon, "EV_ON_OPEN", {}, mlink);
+        return mon;
+    }
+
+    function reading(mon, yuno_id, kind, data, service)
+    {
+        return gobj_send_event(mon, "EV_YUNO_STATS", {
+            data: {yuno_id: yuno_id, kind: kind, service: service || "", result: 0, data: data},
+            __md_iev__: {monitor_kind: "watch", monitor_gen: mon.priv.generation, monitor_node: ""}
+        }, mlink);
+    }
+
+    test("the status line is not written again: the time of the reading and the node's memory are", () => {
+        const mon = direct_monitor("graph");
+        /*  What only render_status() writes: marked, to see who writes  */
+        mon.priv.$name.textContent = "MARK";
+        mon.priv.$state.textContent = "MARK";
+        const $other_switch_title = mon.priv.stats_cards.gate.$live.getAttribute("title");
+        mon.priv.stats_cards.gate.$live.setAttribute("title", "MARK");
+        expect(mon.priv.$updated.classList.contains("is-hidden")).toBe(true);
+
+        expect(reading(mon, "stress", "cpu", {cpu: 7, mem_node_available_percent: 42, mem_node_total_mb: 2048})).toBe(0);
+        expect(mon.priv.model.sim.cpu).toBe(7);
+        /*  its card  */
+        expect(mon.priv.cards.sim.$cpu.textContent).toBe("7 %");
+        expect(mon.priv.stats_cards.sim.$cpu.textContent).toBe("7 %");
+        /*  the time of the last reading, and the memory of its node  */
+        expect(mon.priv.$updated.classList.contains("is-hidden")).toBe(false);
+        expect(mon.priv.$updated_time.textContent).toMatch(/^\d\d:\d\d:\d\d$/);
+        expect(mon.priv.$node_mems.classList.contains("is-hidden")).toBe(false);
+        expect(mon.priv.$node_mems.querySelector(".MONITOR_NODE_MEM_PCT").textContent).toBe("42 %");
+        /*  ...and nothing of the rest  */
+        expect(mon.priv.$name.textContent).toBe("MARK");
+        expect(mon.priv.$state.textContent).toBe("MARK");
+        expect(mon.priv.stats_cards.gate.$live.getAttribute("title")).toBe("MARK");
+
+        /*  What changes the rest still paints it  */
+        gobj_send_event(mon, "EV_SET_VIEW_MODE", {mode: "cards"}, mon);
+        expect(mon.priv.$name.textContent).toBe("stress");
+        expect(mon.priv.$state.textContent).not.toBe("MARK");
+        expect(mon.priv.stats_cards.gate.$live.getAttribute("title")).toBe($other_switch_title);
+        expect(errors()).toEqual([]);
+    });
+
+    test("a reading that fails, and the one that answers after it, still paint the error", () => {
+        const mon = direct_monitor("graph");
+        gobj_send_event(mon, "EV_YUNO_STATS", {
+            data: {yuno_id: "stress", kind: "cpu", result: -1, comment: "yuno not found"},
+            __md_iev__: {monitor_kind: "watch", monitor_gen: mon.priv.generation, monitor_node: ""}
+        }, mlink);
+        expect(mon.priv.cards.sim.$err.textContent).toBe("yuno not found");
+        reading(mon, "stress", "cpu", {cpu: 3});
+        expect(mon.priv.cards.sim.$err.textContent).toBe("");
+        expect(errors()).toEqual([]);
+    });
+
+    /*  The writes of a card's body, in order (the document double keeps
+     *  the text given to innerHTML and does not parse it).  */
+    function body_writes(card)
+    {
+        const writes = [];
+        let html = card.$body.innerHTML;
+        Object.defineProperty(card.$body, "innerHTML", {
+            configurable: true,
+            get: () => html,
+            set: (v) => {
+                html = v;
+                writes.push((v.match(/<td[^>]*>[^<]*<\/td>/g) || [])
+                    .map((td) => td.replace(/<[^>]*>/g, "")).join(" "));
+            }
+        });
+        return writes;
+    }
+
+    test("the counters of a card are written in the cards mode, when they are other ones", () => {
+        const mon = direct_monitor("graph");
+        const card = mon.priv.stats_cards.sim;
+        const writes = body_writes(card);
+
+        /*  In the graph mode the cards are not on screen: not written  */
+        reading(mon, "stress", "app", {txMsgs: 10, rxMsgs: 5}, "sim_load");
+        reading(mon, "stress", "cpu", {cpu: 4});
+        expect(mon.priv.model.sim.data).toEqual({txMsgs: 10, rxMsgs: 5});
+        expect(writes).toEqual([]);
+
+        /*  The mode shows them: written  */
+        gobj_send_event(mon, "EV_SET_VIEW_MODE", {mode: "cards"}, mon);
+        expect(writes).toEqual(["txMsgs 10 rxMsgs 5"]);
+
+        /*  A cpu reading of the yuno changes no counter: not written  */
+        reading(mon, "stress", "cpu", {cpu: 9});
+        expect(card.$cpu.textContent).toBe("9 %");
+        expect(writes).toEqual(["txMsgs 10 rxMsgs 5"]);
+
+        /*  The next reading of the service does  */
+        reading(mon, "stress", "app", {txMsgs: 30, rxMsgs: 6}, "sim_load");
+        expect(writes).toEqual(["txMsgs 10 rxMsgs 5", "txMsgs 30 rxMsgs 6"]);
+
+        /*  Back in the graph mode, and to the cards again: what came
+         *  meanwhile is there  */
+        gobj_send_event(mon, "EV_SET_VIEW_MODE", {mode: "graph"}, mon);
+        reading(mon, "stress", "app", {txMsgs: 50, rxMsgs: 7}, "sim_load");
+        expect(writes.length).toBe(2);
+        gobj_send_event(mon, "EV_SET_VIEW_MODE", {mode: "cards"}, mon);
+        expect(writes).toEqual(["txMsgs 10 rxMsgs 5", "txMsgs 30 rxMsgs 6", "txMsgs 50 rxMsgs 7"]);
+        expect(errors()).toEqual([]);
+    });
+
+    test("a card with no counters says so once, not with every reading", () => {
+        const mon = direct_monitor("graph");
+        const card = mon.priv.stats_cards.gate;
+        const writes = body_writes(card);
+        gobj_send_event(mon, "EV_SET_VIEW_MODE", {mode: "cards"}, mon);
+        expect(writes.length).toBe(1);
+        expect(card.$body.innerHTML).toContain("MONITOR_CARD_EMPTY");
+        reading(mon, "7601", "cpu", {cpu: 1});
+        reading(mon, "7601", "cpu", {cpu: 2});
+        expect(card.$cpu.textContent).toBe("2 %");
+        expect(writes.length).toBe(1);
+        expect(errors()).toEqual([]);
+    });
+});

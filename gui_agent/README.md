@@ -1302,6 +1302,14 @@ npm test           # the tests of the app (vitest)
 npm run qa         # drive the DEPLOYED plane in a real browser
 ```
 
+The bundle is three chunks, by who changes them (`chunk_of()` in
+`vite.config.js`): `vendor-*.js` (the third-party libraries), `yuneta-*.js`
+(`@yuneta/gobj-js` and `@yuneta/gobj-ui`) and `index-*.js` (this app), plus the
+one stylesheet. The page loads the three before the login, as it loaded the one
+file before 1.6.2; what changes is a release: a chunk that did not change keeps
+its name, so after a release of the app alone a browser that had the page
+downloads `index-*.js` (132 kB gzip) and not the 1.37 MB of the whole.
+
 `npm test` covers the data-in/data-out half of the app — versions, the
 `list-agents` parser, the quote-aware command splitter, shortkey expansion, the
 command history -- and the wiring of the gclasses over doubles: the login

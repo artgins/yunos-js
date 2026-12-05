@@ -100,13 +100,23 @@ the **gobj-ui V2 declarative shell** (`C_YUI_SHELL`/`C_YUI_NAV`).
   record, which a per-key card does not need. A Live card can be **paused**
   without closing its feed — the records that arrive meanwhile are held (capped
   like the table) and flushed on resume, so pausing to read a row does not cost
-  you the rows that land while you read it. Per-column header
+  you the rows that land while you read it. The records that arrive in one
+  turn are written to the table together (one `addData`, the view's
+  `EV_FLUSH_LIVE` posted to itself), so a feed that brings many at once
+  redraws the card once. Per-column header
   filters accept a comparison operator (`>200`, `<=5`, `=ok`) or a plain
   substring and filter the loaded rows client-side (no polling). A row opens the
   full record JSON in the shell dialog, with a **Copy** button; a card's
   **Export** downloads what its table HOLDS as CSV (the loaded page / the live
   buffer — not the key: a server-side dump of millions of records is not
-  something this SPA can stream). A card's **Share** copies a link that
+  something this SPA can stream). In that CSV a text that starts with `=`,
+  `+`, `-` or `@` (or a tab, a carriage return, a line feed) has a single
+  quote in front, in the cells and in the column titles, because a
+  spreadsheet would run it as a formula: a field `=HYPERLINK("http://x","ok")`
+  is written `'=HYPERLINK("http://x","ok")` and `-pending` is `'-pending`.
+  A number, and a text that is a plain number (`-5`, `+3.2`), stay as they
+  are. The quote is part of the cell, also for a program that reads the CSV
+  back: what must come back byte for byte is the record JSON. A card's **Share** copies a link that
   **rebuilds it** — the URL segment carries the topic AND the card
   (`<topic>~<base64url of {key, mode, match_cond}>`, one path segment), so
   "look at key X between A and B" is a link instead of a paragraph of

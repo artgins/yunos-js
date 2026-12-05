@@ -362,6 +362,27 @@ const SVG_NS = "http://www.w3.org/2000/svg";
  *  (gobj-ui's rule, yui_date_text.js): `hourCycle`, never `hour12`.  */
 const CLOCK_OPTIONS = {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"};
 
+/*  The formatters of the clock, by language and time zone: the time of
+ *  the last reading is written with every reading, and building an
+ *  Intl.DateTimeFormat costs many times what one format() costs. Keyed
+ *  as gobj-ui keys those of fmt_date_time(): a formatter keeps the zone
+ *  it was built in, so the key carries the zone's offsets in January
+ *  and in July.  */
+const __clock_formatters__ = new Map();
+const JANUARY = new Date(Date.UTC(2026, 0, 1));
+const JULY = new Date(Date.UTC(2026, 6, 1));
+
+function clock_formatter(language)
+{
+    let key = `${language}|${JANUARY.getTimezoneOffset()}|${JULY.getTimezoneOffset()}`;
+    let f = __clock_formatters__.get(key);
+    if(!f) {
+        f = date_time_format(language, CLOCK_OPTIONS);
+        __clock_formatters__.set(key, f);
+    }
+    return f;
+}
+
 /*  One shape per meaning: start and resume are two different actions.  */
 const CONTROL_ICONS = {
     start:   "yi-play",
@@ -1599,6 +1620,49 @@ function paint_all_cards(gobj)
 }
 
 /***************************************************************
+ *  The two times of the status line: when the last reading came,
+ *  and when the run stops by itself.
+ ***************************************************************/
+function paint_times(gobj)
+{
+    let priv = gobj.priv;
+    let has = !!priv.scenario;
+    show(priv.$updated, priv.last_update > 0);
+    priv.$updated_time.textContent = priv.last_update
+        ? clock_formatter(i18next.language).format(new Date(priv.last_update)) : "";
+    let stops = has && priv.stop_at > 0 && (priv.run_state === "running" || priv.run_state === "paused");
+    show(priv.$stop_at, stops);
+    if(stops) {
+        let when = new Date(priv.stop_at * 1000);
+        /*  A stop of another day says the day too  */
+        priv.$stop_at.querySelector(".MONITOR_STOP_AT_TIME").textContent =
+            (when.toDateString() === new Date().toDateString())
+                ? clock_formatter(i18next.language).format(when)
+                : fmt_date_time(when, i18next.language);
+    }
+}
+
+/***************************************************************
+ *  What ONE reading changes of the status line: the time of the
+ *  last reading and, with a cpu reading (it brings the resources),
+ *  the memory of the nodes. The card of the yuno is paint_card()'s.
+ *
+ *  A reading used to end in render_status(), which writes the whole
+ *  status line and the tools and the switch of EVERY card: with N
+ *  yunos, two or three readings of each per period, N times N
+ *  repaints of things no reading changes. What a reading does not
+ *  change is painted where it changes: the state of the session, the
+ *  scenario, the permissions, a control, the view mode, the language.
+ ***************************************************************/
+function paint_reading_status(gobj, kind)
+{
+    paint_times(gobj);
+    if(kind === "cpu") {
+        paint_node_mems(gobj);
+    }
+}
+
+/***************************************************************
  *  Toolbar, status line and what is shown for the current state.
  ***************************************************************/
 function render_status(gobj)
@@ -1654,19 +1718,7 @@ function render_status(gobj)
 
     show(priv.$connect, has && st === "ST_DISCONNECTED");
     show(priv.$disconnect, st !== "ST_DISCONNECTED");
-    show(priv.$updated, priv.last_update > 0);
-    priv.$updated_time.textContent = priv.last_update
-        ? date_time_format(i18next.language, CLOCK_OPTIONS).format(new Date(priv.last_update)) : "";
-    let stops = has && priv.stop_at > 0 && (priv.run_state === "running" || priv.run_state === "paused");
-    show(priv.$stop_at, stops);
-    if(stops) {
-        let when = new Date(priv.stop_at * 1000);
-        /*  A stop of another day says the day too  */
-        priv.$stop_at.querySelector(".MONITOR_STOP_AT_TIME").textContent =
-            (when.toDateString() === new Date().toDateString())
-                ? date_time_format(i18next.language, CLOCK_OPTIONS).format(when)
-                : fmt_date_time(when, i18next.language);
-    }
+    paint_times(gobj);
     show(priv.$stop_given_up,
         has && priv.stop_given_up && (priv.run_state === "running" || priv.run_state === "paused"));
 
@@ -2526,17 +2578,31 @@ function paint_stats_card(gobj, key)
     c.$cpu.textContent = typeof m.cpu === "number" ? `${m.cpu} %` : "–";
     paint_card_tools(gobj, key);
 
+    /*  The table of counters is written when the counters are other
+     *  ones (each reading of the service brings a new `data`) or the
+     *  language is: a cpu or a queue reading of the yuno changes
+     *  neither, and wrote the same table again. And only in the mode
+     *  that shows it: in the graph mode it was written, hidden, with
+     *  every reading; every card is painted when the mode changes
+     *  (ac_set_view_mode), and it is written then.  */
     let data = m.data;
-    if(data && typeof data === "object" && !Array.isArray(data) && Object.keys(data).length) {
-        let trs = Object.keys(data).map((k) =>
-            `<tr class="MONITOR_CARD_COUNTER"><td class="MONITOR_CARD_COUNTER_NAME">${esc(k)}</td>` +
-            `<td class="MONITOR_CARD_COUNTER_VALUE has-text-right is-family-monospace">` +
-            `${esc(fmt_value(data[k]))}</td></tr>`).join("");
-        c.$body.innerHTML = `<table class="MONITOR_CARD_COUNTERS table is-fullwidth is-narrow is-size-7">` +
-            `<tbody>${trs}</tbody></table>`;
-    } else {
-        c.$body.innerHTML = `<p class="MONITOR_CARD_EMPTY has-text-grey is-size-7">` +
-            `${esc(t("no statistics"))}</p>`;
+    let language = i18next.language;
+    if(priv.view_mode === "cards" &&
+            (!c.body_painted || c.body_data !== data || c.body_language !== language)) {
+        c.body_painted = true;
+        c.body_data = data;
+        c.body_language = language;
+        if(data && typeof data === "object" && !Array.isArray(data) && Object.keys(data).length) {
+            let trs = Object.keys(data).map((k) =>
+                `<tr class="MONITOR_CARD_COUNTER"><td class="MONITOR_CARD_COUNTER_NAME">${esc(k)}</td>` +
+                `<td class="MONITOR_CARD_COUNTER_VALUE has-text-right is-family-monospace">` +
+                `${esc(fmt_value(data[k]))}</td></tr>`).join("");
+            c.$body.innerHTML = `<table class="MONITOR_CARD_COUNTERS table is-fullwidth is-narrow is-size-7">` +
+                `<tbody>${trs}</tbody></table>`;
+        } else {
+            c.$body.innerHTML = `<p class="MONITOR_CARD_EMPTY has-text-grey is-size-7">` +
+                `${esc(t("no statistics"))}</p>`;
+        }
     }
     let err = m.errors.cpu || m.errors.app || m.errors.queue;
     if(err && err.key) {
@@ -3226,7 +3292,7 @@ function apply_reading(gobj, id, kind, result, comment, data_)
         m.app_t = now;
     }
     paint_card(gobj, id);
-    render_status(gobj);
+    paint_reading_status(gobj, kind);
     return 0;
 }
 
