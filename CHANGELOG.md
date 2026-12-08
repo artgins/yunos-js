@@ -6,6 +6,21 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.7.3 (2026-12-08)
+
+- gui_agent: in the tables whose cells wrap (Users, Scenarios, and the picker of nodes of
+  Schemas, Users and Scenarios), each cell is as tall as its row. Up to 1.7.2 only the
+  cells that wrap took their own height (`height: auto`), and the other cells kept the
+  height that Tabulator measured, so the lines between the cells of a row did not meet.
+  Now the row lays its cells out in one flex line, and every cell stretches to the
+  tallest one (`app.css`). The cells keep the width that Tabulator gives them.
+- gui_agent: the picker of nodes breaks a long yuno name anywhere
+  (`controlcenter^artgins.com`), as the Users table breaks an e-mail address. Before, a
+  phone cut the name at the edge of its column.
+- `scripts/qa.mjs --check tablecols` checks that each cell is as tall as its row, and
+  looks at the picker of nodes too. On 1.7.2 it failed on the Users table and on the
+  picker. It passes on 1.7.3 at 390x844 and 1440x900.
+
 ## gui_agent 1.7.2 (2026-12-08)
 
 - gui_agent: the tables of Scenarios, Users and Roles show every column on a phone, and

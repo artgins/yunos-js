@@ -633,9 +633,11 @@ async function check_roles(page, args, step, out_dir)
 /*
  *  --check tablecols: every column of an admin table is shown, at any
  *  width. Where the columns do not fit, the table scrolls sideways; it
- *  never hides a column (no responsiveLayout "hide"). Looks at the users
- *  and the roles of a users store (ROLES_NODE / ROLES_YUNO) and at the
- *  list of Scenarios. Run it at --viewport 390x844 too. Read only.
+ *  never hides a column (no responsiveLayout "hide"). And each cell is
+ *  as tall as its row, also where one cell wraps. Looks at the users
+ *  and the roles of a users store (ROLES_NODE / ROLES_YUNO), at the
+ *  picker of nodes (a tree) and at the list of Scenarios. Run it at
+ *  --viewport 390x844 too. Read only.
  */
 async function check_tablecols(page, args, step, out_dir)
 {
@@ -653,15 +655,28 @@ async function check_tablecols(page, args, step, out_dir)
         const r = await page.evaluate((sel) => {
             const $t = [...document.querySelectorAll(sel)].find(($x) => $x.offsetParent !== null);
             if(!$t) {
-                return {columns: 0, hidden: [], scrolls: false};
+                return {columns: 0, hidden: [], uneven: [], scrolls: false};
             }
             const cols = [...$t.querySelectorAll(".tabulator-header .tabulator-col[tabulator-field]")];
             const hidden = cols.filter(($c) => getComputedStyle($c).display === "none")
                 .map(($c) => $c.getAttribute("tabulator-field"));
             const $h = $t.querySelector(".tabulator-tableholder");
+            /*  Each cell as tall as its row: the lines between the cells
+             *  of a row meet  */
+            const uneven = [];
+            for(const $r of $t.querySelectorAll(".tabulator-tableholder .tabulator-row")) {
+                const rh = $r.getBoundingClientRect().height;
+                for(const $c of $r.querySelectorAll(":scope > .tabulator-cell")) {
+                    const ch = $c.getBoundingClientRect().height;
+                    if(Math.abs(ch - rh) > 1.5) {
+                        uneven.push(`${$c.getAttribute("tabulator-field")} ${Math.round(ch)}/${Math.round(rh)}`);
+                    }
+                }
+            }
             return {
                 columns: cols.length,
                 hidden,
+                uneven,
                 scrolls: !!$h && $h.scrollWidth > $h.clientWidth
             };
         }, selector);
@@ -670,11 +685,23 @@ async function check_tablecols(page, args, step, out_dir)
         step(`check tablecols: ${name} shows every column`, good,
             r.hidden.length ? `hidden: ${r.hidden.join(", ")}` :
                 `${r.columns} columns${r.scrolls ? ", the table scrolls sideways" : ""}`);
+        const even = r.uneven.length === 0;
+        step(`check tablecols: ${name}, each cell as tall as its row`, even,
+            even ? "" : `${r.uneven.length} cells, the first: ${r.uneven.slice(0, 3).join(", ")} (cell/row px)`);
+        ok = ok && even;
         ok = ok && good;
     };
 
     await page.evaluate(() => { window.location.hash = "#/scenarios/list"; });
     await look("the scenarios", ".SCENARIOS_TABLE", "tablecols_scenarios.png");
+
+    await page.evaluate(() => { window.location.hash = "#/users/nodes"; });
+    await page.waitForSelector(".STATNODES_TABLE .tabulator-row", {timeout: DEFAULTS.TIMEOUT});
+    const $tree = page.locator(".STATNODES_TABLE .tabulator-row", {hasText: ROLES_NODE}).first()
+        .locator(".tabulator-data-tree-control").first();
+    await $tree.click().catch(() => {});
+    await look("the picker of nodes", ".STATNODES_TABLE", "tablecols_picker.png");
+    await $tree.click().catch(() => {});     /*  folded again, as open_roles_tab() finds it  */
 
     await open_roles_tab(page);
     await look("the roles", ".USERS_ROLES_TABLE", "tablecols_roles.png");

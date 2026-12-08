@@ -112,9 +112,6 @@
     line-height: 1.25;
     overflow-wrap: anywhere;
 }
-.SCENARIOS_TABLE .tabulator-row .tabulator-cell.SCENARIOS_CELL_WRAP {
-    height: auto !important;
-}
 
 /* ====================================================================
  *  Tabulator theme fixes (active-row highlight, dark tree control) now
@@ -157,15 +154,7 @@
     white-space: normal;
     text-overflow: clip;
     line-height: 1.25;
-}
-/*  ...and the cell keeps its OWN height. Tabulator measures the rows once
- *  and writes that height into every cell, so a column that got narrower
- *  afterwards — a rotated phone, a resized window — wraps into a height
- *  nobody re-measured and the second line is cut off. The row itself is
- *  free (no inline height), so letting these two cells size themselves is
- *  what makes it grow. */
-.STATNODES_TABLE .tabulator-row .tabulator-cell.STATNODES_CELL_WRAP {
-    height: auto !important;
+    overflow-wrap: anywhere;    /*  a yuno name is one long word: "controlcenter^artgins.com"  */
 }
 /*  The users table (C_AGENT_USERS) wraps the same way: a username is an
  *  e-mail address, one long word, and on a phone it cut the status beside
@@ -176,7 +165,25 @@
     line-height: 1.25;
     overflow-wrap: anywhere;
 }
-.USERS_TABLE .tabulator-row .tabulator-cell.USERS_CELL_WRAP {
+
+/*  A table whose cells wrap: each cell as tall as its row. Tabulator
+ *  measures the rows once and writes that height into every cell, so a
+ *  column that got narrower afterwards (a rotated phone, a resized
+ *  window) wraps into a height nobody re-measured, and the second line is
+ *  cut off. So no cell keeps the height written in it: the row lays its
+ *  cells out in one flex line, the tallest content gives the height of
+ *  the row, and every cell stretches to it. Before, only the cells that
+ *  wrap sized themselves, and the lines between the cells of a row did not
+ *  meet. A cell keeps the width Tabulator gives it (no shrink, no grow).  */
+.SCENARIOS_TABLE .tabulator-row,
+.STATNODES_TABLE .tabulator-row,
+.USERS_TABLE .tabulator-row {
+    display: flex;
+}
+.SCENARIOS_TABLE .tabulator-row .tabulator-cell,
+.STATNODES_TABLE .tabulator-row .tabulator-cell,
+.USERS_TABLE .tabulator-row .tabulator-cell {
+    flex: 0 0 auto;
     height: auto !important;
 }
 /*  The yunos this node has open, beside its host name. It wraps with the
