@@ -1260,7 +1260,9 @@ A view asks for the first MiB of the file and shows it when it is UTF-8 with
 no NUL byte. A download asks for chunks of 8 MiB, one at a time, and joins
 them in the browser, which holds the whole file before it saves it. So a
 download takes 512 MiB at most. A chunk refused `busy` (the link holds an
-answer that is not sent yet) is asked again after 1 s, 5 times at most. When
+answer that is not sent yet) is asked again after 1 s, 5 times at most. So
+is a listing (1.7.1, `agent22` 7.34.5+): a click on **Up** during a download
+can send it while the link still holds the last chunk. When
 the size or the mtime of the file changes between two chunks, the download
 stops, because the file changed. **Cancel** stops a read in flight. A name
 that is not UTF-8 shows `?` in place of each byte over 0x7f, and that file

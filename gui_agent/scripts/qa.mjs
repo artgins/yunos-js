@@ -1237,8 +1237,10 @@ async function check_noderecord(page, args, step, out_dir)
  *  (default yuneta_agent22.json) shows its
  *  text in a dialog; QA_FILES_DOWNLOAD (default yuneta_agent22, some 35
  *  MiB: five chunks through the control center) is downloaded, and the
- *  file saved is the size the table says; Up goes to the parent, in the
- *  route too; and a reload of a directory's route keeps it.
+ *  file saved is the size the table says; Up, clicked right after a
+ *  download starts, goes to the parent, in the route too (a listing
+ *  refused busy is asked again); and a reload of a directory's route
+ *  keeps it.
  */
 const FILES_NODE = qa_setting("QA_FILES_NODE");
 const FILES_DIR = qa_setting("QA_FILES_DIR", "/yuneta/agent");
@@ -1397,16 +1399,40 @@ async function check_files(page, args, step, out_dir)
         step(`check files: ${FILES_DOWNLOAD} is downloaded whole`, false, String(e).split("\n")[0]);
     }
     ok = ok && dl_ok;
+
+    /*  Up right after a download starts: the listing goes behind a chunk
+     *  that the link may still hold. agent22 (7.34.5+) refuses it busy and
+     *  the view asks again, so the parent is listed, never "cannot list"  */
+    const before = args.problems.length;
+    await $row.locator(".FILES_DOWNLOAD").click();
+    await page.waitForTimeout(600);
     await $filter.fill("");
     await $filter.press("Backspace");
-    await page.waitForTimeout(800);
-
     await page.click(".FILES_UP");
-    await page.waitForTimeout(2500);
     const parent = FILES_DIR.split("/").slice(0, -1).join("/") || "/";
-    let up_ok = (await path_box()) === parent && (await hash()).endsWith(parent === "/" ? tab.slice(1) : parent);
-    step("check files: Up goes to the parent, in the route too", up_ok,
-        `path '${await path_box()}', route '${await hash()}'`);
+    const child = FILES_DIR.split("/").filter((x) => x).pop() || "";
+    const message_key = () => page.evaluate(() => {
+        const $m = document.querySelector(".FILES_MESSAGE_TEXT");
+        return $m ? ($m.getAttribute("data-i18n") || $m.getAttribute("i18n") || $m.textContent) : "";
+    });
+    let listed = false;
+    for(let i = 0; i < 20 && !listed; i++) {
+        await page.waitForTimeout(500);
+        listed = (await path_box()) === parent && (await names()).includes(child);
+    }
+    const msg = await message_key();
+    /*  The view says the drop with one WARNING, the one this step causes:
+     *  it is not a problem of the page  */
+    const said = args.problems.slice(before);
+    const drop = said.findIndex((x) => /the download of '.*' was dropped/.test(x));
+    if(drop >= 0) {
+        args.problems.splice(before + drop, 1);
+    }
+    let up_ok = listed && msg !== "cannot list the directory" &&
+        (await hash()).endsWith(parent === "/" ? tab.slice(1) : parent);
+    step("check files: Up during a download goes to the parent, in the route too", up_ok,
+        `path '${await path_box()}', route '${await hash()}'${drop >= 0 ? ", a download dropped" : ""}` +
+        `${msg ? `, message '${msg}'` : ""}`);
     ok = ok && up_ok;
 
     await page.goto(`${args.url}/${dir_route}`, {waitUntil: "load"});

@@ -6,6 +6,17 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.7.1 (2026-12-08)
+
+- gui_agent, Files: a listing refused `busy` is asked again after 1 s, 5 times at most,
+  as a chunk is. `yuneta_agent22` 7.34.5 refuses `list-directory` while its link to the
+  control center holds 8 MiB or more of answers not sent, and a click on Up during a
+  download can send the listing while the link still holds the last chunk. Without the
+  retry, the view says "cannot list the directory" there. `scripts/qa.mjs --check files` now
+  clicks Up right after a download starts, and takes out of the console's problems the
+  one WARNING that the dropped download gives. On the local link the listing came
+  after the chunk had left, so the run did not reach the retry.
+
 ## gui_agent 1.7.0 (2026-12-08)
 
 - gui_agent: a new workspace, **Files**, on the agent22 plane (`.ovh`). It lists the

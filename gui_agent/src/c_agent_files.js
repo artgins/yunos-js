@@ -106,7 +106,7 @@ const GCLASS_NAME = "C_AGENT_FILES";
 const PURPOSE = "files";
 const REQUEST_TIMEOUT_MS = 30000;   // one answer of the node
 const FILE_CHUNK = 8388608;         // read-file-chunk gives 8 MiB at most
-const BUSY_RETRY_MS = 1000;         // a chunk refused busy is asked again after this
+const BUSY_RETRY_MS = 1000;         // a chunk or a listing refused busy is asked again after this
 const BUSY_RETRIES = 5;
 
 /*  The keys that reach t() in a variable: the messages of the message
@@ -151,6 +151,8 @@ let PRIVATE_DATA = {
     req_seq:    0,
     req:        null,       // the request in flight: {id, op, path, ...}
     read:       null,       // a read: {mode: "view"|"download", path, name, offset, size, mtime, parts, busy}
+    list_busy:  0,          // the listing in flight was refused busy this many times
+    list_retry: false,      // the listing is asked again at the next EV_TIMEOUT
     modal:      null,
     table_id:   "",
 };
@@ -581,9 +583,13 @@ function send_request(gobj, op, cmd2agent, kw_extra, data)
     return true;
 }
 
-function list_directory(gobj, path)
+function list_directory(gobj, path, again)
 {
     let priv = gobj.priv;
+    if(!again) {
+        priv.list_busy = 0;
+    }
+    priv.list_retry = false;
     priv.path = path;
     priv.read = null;
     render(gobj);
@@ -658,16 +664,28 @@ function answer_of_request(gobj, kw)
     return priv.req;
 }
 
+/***************************************************************
+ *  The answer of a listing. -> TRUE when it is asked again: agent22
+ *  (7.34.5+) refuses it busy while the link holds the answer of an
+ *  earlier request, a chunk of a read just dropped
+ ***************************************************************/
 function listing_answered(gobj, kw)
 {
     let priv = gobj.priv;
     if(typeof kw.result === "number" && kw.result < 0) {
+        let reason = kw.data && kw.data.reason;
+        if(reason === "busy" && priv.list_busy < BUSY_RETRIES) {
+            priv.list_busy++;
+            priv.list_retry = true;
+            set_timeout(priv.gobj_timer, BUSY_RETRY_MS);
+            return true;
+        }
         /*  The entries of the last directory are not of the path shown  */
         priv.rows = [];
         priv.loaded = priv.path;
         set_table_data(gobj);
         set_message(gobj, "cannot list the directory", kw.comment || "", "error");
-        return;
+        return false;
     }
     let d = kw.data || {};
     let path = typeof d.path === "string" && d.path ? d.path : priv.path;
@@ -679,6 +697,7 @@ function listing_answered(gobj, kw)
     } else {
         set_message(gobj, "", path === priv.path ? "" : `→ ${path}`, "");
     }
+    return false;
 }
 
 /***************************************************************
@@ -847,6 +866,7 @@ function drop_read(gobj)
     }
     priv.read = null;
     priv.req = null;
+    priv.list_retry = false;
     clear_timeout(priv.gobj_timer);
 }
 
@@ -972,8 +992,9 @@ function ac_mt_command_answer(gobj, event, kw, src)
     clear_timeout(priv.gobj_timer);
     priv.req = null;
     if(req.op === "list") {
-        listing_answered(gobj, kw);
-        gobj_change_state(gobj, "ST_IDLE");
+        if(!listing_answered(gobj, kw)) {
+            gobj_change_state(gobj, "ST_IDLE");
+        }
         render(gobj);
         return 0;
     }
@@ -985,8 +1006,8 @@ function ac_mt_command_answer(gobj, event, kw, src)
 }
 
 /***************************************************************
- *  The node did not answer the request in flight, or a chunk
- *  refused busy is asked again.
+ *  The node did not answer the request in flight, or a chunk or a
+ *  listing refused busy is asked again.
  ***************************************************************/
 function ac_timeout(gobj, event, kw, src)
 {
@@ -994,6 +1015,10 @@ function ac_timeout(gobj, event, kw, src)
     if(priv.read && priv.read.retry) {
         priv.read.retry = false;
         read_chunk(gobj);
+        return 0;
+    }
+    if(priv.list_retry) {
+        list_directory(gobj, priv.path, true);
         return 0;
     }
     log_warning(`${gobj_short_name(gobj)}: node '${gobj_read_str_attr(gobj, "node")}' did not ` +
