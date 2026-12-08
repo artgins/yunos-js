@@ -345,18 +345,18 @@ function make_columns(gobj)
             (r.updated_by ? ` <span class="has-text-grey">${esc(r.updated_by)}</span>` : "") + `</span>`;
     }
     return [
-        {title: t("scenario"), field: "id", widthGrow: 2, minWidth: 150, responsive: 0,
+        {title: t("scenario"), field: "id", widthGrow: 2, minWidth: 150,
             sorter: "alphanum", variableHeight: true, cssClass: "SCENARIOS_CELL_WRAP",
             formatter: id_formatter},
-        {title: t("description"), field: "description", widthGrow: 3, minWidth: 150, responsive: 2,
+        {title: t("description"), field: "description", widthGrow: 3, minWidth: 150,
             variableHeight: true, cssClass: "SCENARIOS_CELL_WRAP",
             formatter: (cell) => esc(cell.getValue() || "")},
-        {title: t("group"), field: "group", widthGrow: 1, minWidth: 150, responsive: 3,
+        {title: t("group"), field: "group", widthGrow: 1, minWidth: 150,
             formatter: (cell) => esc(cell.getValue() || "")},
-        {title: t("yunos"), field: "yunos", width: 150, hozAlign: "right", responsive: 1},
-        {title: t("runs"), field: "runs", width: 150, hozAlign: "right", responsive: 4},
+        {title: t("yunos"), field: "yunos", width: 150, hozAlign: "right"},
+        {title: t("runs"), field: "runs", width: 150, hozAlign: "right"},
         /*  Filtered by what it SHOWS: the date and who made the change.  */
-        {title: t("updated"), field: "updated_at", widthGrow: 2, minWidth: 150, responsive: 5,
+        {title: t("updated"), field: "updated_at", widthGrow: 2, minWidth: 150,
             headerFilterFunc: yui_text_filter((r) => `${fmt_time(r.updated_at)} ${r.updated_by || ""}`),
             formatter: time_formatter}
     ];
@@ -368,8 +368,9 @@ function create_table(gobj)
     let table = new Tabulator(`#${priv.table_id}`, {
         ...yui_tabulator_lang(t),
         index:            "id",
+        /*  No responsiveLayout: every column is shown, and on a phone
+         *  the table scrolls sideways  */
         layout:           "fitColumns",
-        responsiveLayout: "hide",
         maxHeight:        "100%",
         placeholder:      t("no scenarios"),
         columnDefaults:   {headerHozAlign: "left", resizable: true},

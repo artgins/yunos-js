@@ -6,6 +6,19 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.7.2 (2026-12-08)
+
+- gui_agent: the tables of Scenarios, Users and Roles show every column on a phone, and
+  scroll sideways where the columns do not fit. Before, Tabulator's `responsiveLayout:
+  "hide"` dropped the columns that did not fit: on a phone of 390 px the Users table
+  showed only the user and the status, and the Scenarios table only the scenario and
+  its yunos. Files did the same until 1.7.0. No table of gui_agent hides a column now.
+    - `scripts/qa.mjs --check tablecols` (new) looks at the Scenarios, Roles and Users
+      tables and fails when a column is hidden. Run it at `--viewport 390x844` too. It
+      failed on 1.7.1 at 390x844 and passes on 1.7.2 at 390x844 and 1440x900.
+    - The default node of `--check roles`, `QA_ROLES_NODE`, is `deploycenter`: the
+      control centers live there since 2026-11-22.
+
 ## gui_agent 1.7.1 (2026-12-08)
 
 - gui_agent, Files: a listing refused `busy` is asked again after 1 s, 5 times at most,

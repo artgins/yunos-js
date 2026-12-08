@@ -57,6 +57,7 @@
  *          node scripts/qa.mjs --check controlstate    # the action buttons fit the scenario's state (read only)
  *          node scripts/qa.mjs --check switches        # every generator's card has its switch, nodes in 3 letters everywhere (read only)
  *          node scripts/qa.mjs --check roles           # the roles of a store: what each grants, its sheet
+ *          node scripts/qa.mjs --check tablecols       # every column of the admin tables shown (also at 390x844)
  *          node scripts/qa.mjs --check roleswrite      # a role created, edited and deleted (leaves none)
  *          node scripts/qa.mjs --check permlive        # controls follow a role taken and given, no reload (QA_PERM_OFF, QA_PERM_ON)
  *          node scripts/qa.mjs --check noderecord      # the nodes table: host/uuid links, a node's card in a dialog
@@ -558,12 +559,12 @@ async function check_controlhelp(page, args, step, out_dir)
 
 /*
  *  --check roles: the Roles view of a users store (ROLES_NODE /
- *  ROLES_YUNO, the control center of artgins): a route of its own
+ *  ROLES_YUNO, the control center, on deploycenter since 2026-11-22): a route of its own
  *  (`<tab>/roles`, kept by a reload), every role with what it grants and
  *  for what, and a role's sheet saying what its service declares. Read
  *  only: nothing is saved.
  */
-const ROLES_NODE = qa_setting("QA_ROLES_NODE", "artgins");
+const ROLES_NODE = qa_setting("QA_ROLES_NODE", "deploycenter");
 const ROLES_YUNO = qa_setting("QA_ROLES_YUNO", "controlcenter");
 const ROLES_ROLE = qa_setting("QA_ROLES_ROLE");
 
@@ -627,6 +628,61 @@ async function check_roles(page, args, step, out_dir)
     step("check roles: a reload keeps the roles view", kept > 0,
         await page.evaluate(() => decodeURIComponent(window.location.hash)));
     return scoped && sheet_ok && kept > 0;
+}
+
+/*
+ *  --check tablecols: every column of an admin table is shown, at any
+ *  width. Where the columns do not fit, the table scrolls sideways; it
+ *  never hides a column (no responsiveLayout "hide"). Looks at the users
+ *  and the roles of a users store (ROLES_NODE / ROLES_YUNO) and at the
+ *  list of Scenarios. Run it at --viewport 390x844 too. Read only.
+ */
+async function check_tablecols(page, args, step, out_dir)
+{
+    let ok = true;
+    const look = async (name, selector, shot) => {
+        try {
+            await page.locator(`${selector} .tabulator-header:visible`).first().waitFor({timeout: DEFAULTS.TIMEOUT});
+            await page.waitForTimeout(1000);
+        } catch(e) {
+            await page.screenshot({path: join(out_dir, shot), fullPage: true});
+            step(`check tablecols: ${name}`, false, "the table is not shown");
+            ok = false;
+            return;
+        }
+        const r = await page.evaluate((sel) => {
+            const $t = [...document.querySelectorAll(sel)].find(($x) => $x.offsetParent !== null);
+            if(!$t) {
+                return {columns: 0, hidden: [], scrolls: false};
+            }
+            const cols = [...$t.querySelectorAll(".tabulator-header .tabulator-col[tabulator-field]")];
+            const hidden = cols.filter(($c) => getComputedStyle($c).display === "none")
+                .map(($c) => $c.getAttribute("tabulator-field"));
+            const $h = $t.querySelector(".tabulator-tableholder");
+            return {
+                columns: cols.length,
+                hidden,
+                scrolls: !!$h && $h.scrollWidth > $h.clientWidth
+            };
+        }, selector);
+        await page.screenshot({path: join(out_dir, shot), fullPage: true});
+        const good = r.columns > 0 && r.hidden.length === 0;
+        step(`check tablecols: ${name} shows every column`, good,
+            r.hidden.length ? `hidden: ${r.hidden.join(", ")}` :
+                `${r.columns} columns${r.scrolls ? ", the table scrolls sideways" : ""}`);
+        ok = ok && good;
+    };
+
+    await page.evaluate(() => { window.location.hash = "#/scenarios/list"; });
+    await look("the scenarios", ".SCENARIOS_TABLE", "tablecols_scenarios.png");
+
+    await open_roles_tab(page);
+    await look("the roles", ".USERS_ROLES_TABLE", "tablecols_roles.png");
+    const tab = await page.evaluate(() =>
+        window.location.hash.replace(/\/roles$/, ""));
+    await page.evaluate((h) => { window.location.hash = h; }, tab);
+    await look("the users", ".USERS_TABLE", "tablecols_users.png");
+    return ok;
 }
 
 /*
@@ -1459,6 +1515,7 @@ const CHECKS = {
     permlive: check_permlive,
     noderecord: check_noderecord,
     files: check_files,
+    tablecols: check_tablecols,
 };
 
 /*

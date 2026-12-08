@@ -541,20 +541,20 @@ function make_columns(gobj)
     }
 
     return [
-        {title: t("user"), field: "id", widthGrow: 3, minWidth: 150, responsive: 0,
+        {title: t("user"), field: "id", widthGrow: 3, minWidth: 150,
             sorter: "alphanum", variableHeight: true, cssClass: "USERS_CELL_WRAP",
             formatter: (cell) =>
                 `<span class="USERS_NAME has-text-weight-semibold">${esc(cell.getValue())}</span>`},
         /*  Each word from its start: "Habilitado" is inside "Deshabilitado"  */
-        {title: t("status"), field: "disabled", widthGrow: 1, minWidth: 150, responsive: 1,
+        {title: t("status"), field: "disabled", widthGrow: 1, minWidth: 150,
             headerFilterFunc: word_start_filter(status_text),
             variableHeight: true, cssClass: "USERS_CELL_WRAP", formatter: status_formatter},
-        {title: t("roles"), field: "roles", widthGrow: 2, minWidth: 150, responsive: 2,
+        {title: t("roles"), field: "roles", widthGrow: 2, minWidth: 150,
             headerFilterFunc: yui_text_filter((r) => (r.roles || []).join(", ")),
             headerSort: false, variableHeight: true, cssClass: "USERS_CELL_WRAP",
             formatter: roles_formatter},
-        {title: t("sessions"), field: "sessions", width: 150, hozAlign: "right", responsive: 3},
-        {title: t("created"), field: "time", widthGrow: 1, minWidth: 150, responsive: 4,
+        {title: t("sessions"), field: "sessions", width: 150, hozAlign: "right"},
+        {title: t("created"), field: "time", widthGrow: 1, minWidth: 150,
             headerFilterFunc: yui_text_filter((r) => r.time ? fmt_time(r.time) : ""),
             formatter: time_formatter}
     ];
@@ -569,8 +569,9 @@ function create_table(gobj)
     let table = new Tabulator(`#${priv.table_id}`, {
         ...yui_tabulator_lang(t),
         index:            "id",
+        /*  No responsiveLayout: every column is shown, and on a phone
+         *  the table scrolls sideways  */
         layout:           "fitColumns",
-        responsiveLayout: "hide",
         maxHeight:        "100%",
         placeholder:      t("no users"),
         columnDefaults:   {headerHozAlign: "left", resizable: true},
@@ -705,22 +706,22 @@ function make_role_columns(gobj)
     }
 
     return [
-        {title: t("role"), field: "id", widthGrow: 2, minWidth: 150, responsive: 0,
+        {title: t("role"), field: "id", widthGrow: 2, minWidth: 150,
             sorter: "alphanum", variableHeight: true, cssClass: "USERS_CELL_WRAP",
             formatter: (cell) =>
                 `<span class="USERS_ROLE_NAME has-text-weight-semibold">${esc(cell.getValue())}</span>`},
-        {title: t("grants"), field: "permission", widthGrow: 4, minWidth: 180, responsive: 0,
+        {title: t("grants"), field: "permission", widthGrow: 4, minWidth: 180,
             headerFilterFunc: yui_text_filter(grants_text),
             headerSort: false, variableHeight: true, cssClass: "USERS_CELL_WRAP",
             formatter: grants_formatter},
-        {title: t("users"), field: "users", widthGrow: 2, minWidth: 150, responsive: 1,
+        {title: t("users"), field: "users", widthGrow: 2, minWidth: 150,
             headerFilterFunc: yui_text_filter((r) => (r.users || []).join(", ")),
             headerSort: false, variableHeight: true, cssClass: "USERS_CELL_WRAP",
             formatter: users_formatter},
-        {title: t("description"), field: "description", widthGrow: 3, minWidth: 150, responsive: 2,
+        {title: t("description"), field: "description", widthGrow: 3, minWidth: 150,
             variableHeight: true, cssClass: "USERS_CELL_WRAP"},
-        {title: t("service"), field: "service", widthGrow: 1, minWidth: 150, responsive: 3},
-        {title: t("status"), field: "disabled", widthGrow: 1, minWidth: 150, responsive: 4,
+        {title: t("service"), field: "service", widthGrow: 1, minWidth: 150},
+        {title: t("status"), field: "disabled", widthGrow: 1, minWidth: 150,
             headerFilterFunc: word_start_filter(role_status_text),
             variableHeight: true, cssClass: "USERS_CELL_WRAP", formatter: status_formatter}
     ];
@@ -732,8 +733,9 @@ function create_roles_table(gobj)
     let table = new Tabulator(`#${priv.roles_table_id}`, {
         ...yui_tabulator_lang(t),
         index:            "id",
+        /*  No responsiveLayout: every column is shown, and on a phone
+         *  the table scrolls sideways  */
         layout:           "fitColumns",
-        responsiveLayout: "hide",
         maxHeight:        "100%",
         placeholder:      t("no roles in this store"),
         columnDefaults:   {headerHozAlign: "left", resizable: true},
