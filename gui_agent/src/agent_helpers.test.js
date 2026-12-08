@@ -565,18 +565,18 @@ describe("viewer_shell_config", () => {
     });
     test("a copy: the app's config is untouched", () => {
         expect(app_config.toolbar.items.find((it) => it.id === "brand").action.route).toBe("/commands/nodes");
-        expect(app_config.menu.primary.items.length).toBe(5);
+        expect(app_config.menu.primary.items.length).toBe(6);
         expect(app_config.shell.stages.main.default_route).toBe("/commands/node");
     });
 });
 
 describe("agent22_shell_config: the plane of yuneta_agent22", () => {
     const c = agent22_shell_config(app_config);
-    test("Commands and Terminal only: no Schemas, Users or Scenarios", () => {
-        expect(c.menu.primary.items.map((it) => it.id)).toEqual(["commands", "terminal"]);
+    test("Commands, Terminal and Files: no Schemas, Users or Scenarios", () => {
+        expect(c.menu.primary.items.map((it) => it.id)).toEqual(["commands", "terminal", "files"]);
         expect(c.shell.stages.main.default_route).toBe("/commands/node");
         expect(Object.keys(c.shell.routes).sort())
-            .toEqual(["/commands/node", "/preferences", "/terminal/node"]);
+            .toEqual(["/commands/node", "/files/node", "/preferences", "/terminal/node"]);
     });
     test("each kept workspace keeps its node picker", () => {
         for(let it of c.menu.primary.items) {
@@ -599,22 +599,24 @@ describe("agent22_shell_config: the plane of yuneta_agent22", () => {
         };
         walk(c.toolbar.items);
         for(let r of routes) {
-            expect(["commands", "terminal", "preferences"]).toContain(r.split("/")[1]);
+            expect(["commands", "terminal", "files", "preferences"]).toContain(r.split("/")[1]);
         }
     });
     test("a copy: the app's config is untouched", () => {
-        expect(app_config.menu.primary.items.length).toBe(5);
+        expect(app_config.menu.primary.items.length).toBe(6);
         expect(Object.keys(app_config.shell.routes)).toContain("/users/node");
     });
 });
 
 describe("session_shell_config: which shell a session gets", () => {
     const ids = (c) => c.menu.primary.items.map((it) => it.id);
-    test("the agents plane: the whole app", () => {
-        expect(session_shell_config(app_config, false, "agents")).toBe(app_config);
+    test("the agents plane: every workspace but Files", () => {
+        const c = session_shell_config(app_config, false, "agents");
+        expect(ids(c)).toEqual(["commands", "terminal", "schemas", "users", "scenarios"]);
+        expect(Object.keys(c.shell.routes)).not.toContain("/files/node");
     });
-    test("the agent22 plane: Commands and Terminal", () => {
-        expect(ids(session_shell_config(app_config, false, "agent22"))).toEqual(["commands", "terminal"]);
+    test("the agent22 plane: Commands, Terminal and Files", () => {
+        expect(ids(session_shell_config(app_config, false, "agent22"))).toEqual(["commands", "terminal", "files"]);
     });
     test("a viewer: Scenarios, on either plane (the agent22 one would leave nothing)", () => {
         expect(ids(session_shell_config(app_config, true, "agents"))).toEqual(["scenarios"]);

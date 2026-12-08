@@ -5,13 +5,15 @@ built on the **v2 declarative shell** of `@yuneta/gobj-ui`
 (`C_YUI_SHELL` + `C_YUI_NAV`).
 
 It is the modern successor of the old webix "Yuneta CLI"
-(`yuno_gui/v2/.../ui_yuneta_cli.js`). **Five workspaces** in the primary rail,
-and all five are WORK: **Commands** (control-plane CLI to a node's yunos),
+(`yuno_gui/v2/.../ui_yuneta_cli.js`). **Five workspaces** in the primary rail
+of the `.com` plane, and all five are WORK: **Commands** (control-plane CLI to a node's yunos),
 **Terminal** (an interactive xterm.js PTY console), **Schemas** (edit the
 schemas a yuno keeps in its `treedb_system_schema`), **Users** (the users a
 yuno lets in, and their roles — see [Users](#users-who-each-yuno-lets-in)) and
 **Scenarios** (yunos watched and run together, live, as a graph and charts or
 as cards of counters — see [Scenarios](#scenarios-yunos-watched-and-run-together)).
+The `.ovh` plane has a sixth, **Files** (the disk of a node, read only — see
+[Files](#files-the-disk-of-a-node)).
 The preferences page is not a rail item:
 it hangs off the toolbar avatar as the route **`/preferences`** (a route, not a
 dialog — linkable, F5-proof, in the site map). **Commands** and **Terminal** share
@@ -33,9 +35,9 @@ because the deployment identity is **derived from the serving hostname**
 | `artgins.yunetacontrol.com` | `yuneta_agent`   | `wss://<host>:1996` | `https://<host>:1806` |
 | `artgins.yunetacontrol.ovh` | `yuneta_agent22` | `wss://<host>:1997` | `https://<host>:1807` |
 
-On the `.ovh` plane, the rail shows only Commands and Terminal (1.6.3).
-`yuneta_agent22` answers its own commands and opens a console, and it does
-nothing more. Schemas and Users address a service of the agent with
+On the `.ovh` plane, the rail shows only Commands, Terminal (1.6.3) and Files
+(1.7.0). `yuneta_agent22` answers its own commands, opens a console and
+reads files, and it does nothing more. Schemas and Users address a service of the agent with
 `command-agent`, and agent22 does not have that command. Before 1.6.3, those
 two workspaces showed only the error `command not available: 'command-agent'`.
 Scenarios watches and runs yunos, and agent22 runs no yunos.
@@ -1222,6 +1224,59 @@ in the store, the user's sheet gives or takes the second with one checkbox.
 `scripts/qa.mjs --check roles` reads the view; `--check roleswrite` creates,
 edits and deletes a `qa-tmp-*` role and leaves the store as it found it.
 
+## Files: the disk of a node
+
+**Files** (1.7.0) lists the directories of a node and reads its files. It is
+on the `.ovh` plane only, because its two commands are commands of
+`yuneta_agent22` (7.34.4+): `list-directory` and `read-file-chunk`. The
+operator needs the permission `read-files` of agent22. It reads any directory
+and any file that the user of the agents can read, and it writes nothing on the
+node.
+
+1. Click **Files** in the rail, and click a node in the picker. The picker
+   lists a node only when its `agent22` is 7.34.4 or later.
+2. Click a directory to open it. **Up** opens the parent directory. To open a
+   directory by its path, type the path in the box and press Enter or click
+   **Go**.
+3. Click a file to see its first MiB as text. A file that is not text says
+   so.
+4. Click the download button of a file to save it.
+
+Each node opens a tab, `C_AGENT_FILES`, pinned to that node. The directory is
+a position, so it is the route of the tab: `/files/node/<node>/etc/nginx`
+shows `/etc/nginx`, with each segment encoded, and `/files/node/<node>` shows
+`/`. **Up**, **Go** and a click on a directory move the route, and the change
+of route lists the directory. So F5 and Back keep the directory.
+
+The table is the table of an admin view: a filter on every column, the
+paginator always, and every entry of the directory in the browser. The
+directories come first, then the files, each group by name. A link to a
+directory opens as a directory. Every column is shown. On a phone the table
+scrolls sideways to the size, the date and the rest. The size of a directory
+is the size of its entry (4.0 KiB on most filesystems), as `ls -l` gives it,
+not the size of what it holds.
+
+A view asks for the first MiB of the file and shows it when it is UTF-8 with
+no NUL byte. A download asks for chunks of 8 MiB, one at a time, and joins
+them in the browser, which holds the whole file before it saves it. So a
+download takes 512 MiB at most. A chunk refused `busy` (the link holds an
+answer that is not sent yet) is asked again after 1 s, 5 times at most. When
+the size or the mtime of the file changes between two chunks, the download
+stops, because the file changed. **Cancel** stops a read in flight. A name
+that is not UTF-8 shows `?` in place of each byte over 0x7f, and that file
+cannot be read, because no command can address it by that name.
+
+Every request goes through the shared link (`C_AGENT_LINK`), with the tag
+`console_purpose: "files"`. The control center answers each one twice: first
+its own dispatch ack, which the view drops unless it failed, and then the
+answer of the node.
+
+`scripts/qa.mjs --check files` checks the workspace on a real node. Give
+the node in `QA_FILES_NODE` and the `.ovh` plane in `--url`. The check
+reads only. It lists `/` and `/yuneta/agent`, checks that every column is
+shown, shows `yuneta_agent22.json`, downloads `yuneta_agent22` whole, goes
+Up, and reloads.
+
 ## Every action crosses the FSM
 
 A DOM handler in this app does exactly two things: whatever the browser needs
@@ -1429,7 +1484,8 @@ workspace and the Scenarios all ship. What is open:
 (`C_STATS_NODES` tree picker + `C_AGENT_TREEDB`, the gobj-ui treedb editor over
 the routing adapter), **Users** (`C_STATS_NODES` tree picker +
 `C_AGENT_USERS`) and **Scenarios** (`C_SCENARIOS` list, the tree of yunos,
-`C_AGENT_MONITOR` live view: see the section above). Preferences left the rail
+`C_AGENT_MONITOR` live view: see the section above), and on the `.ovh` plane
+**Files** (`C_AGENT_FILES`, see the section above). Preferences left the rail
 for the avatar menu (`/preferences`). **Commands** and **Terminal** share the
 flat pattern: a node-picker tab (`C_NODES`) plus one closable tab per selected
 node. Commands/Schemas/Users require agent **≥ 7.7.0**; Terminal works on any

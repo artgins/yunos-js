@@ -6,6 +6,35 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.7.0 (2026-12-08)
+
+- gui_agent: a new workspace, **Files**, on the agent22 plane (`.ovh`). It lists the
+  directories of a node and reads its files, with two commands of `yuneta_agent22`
+  7.34.4: `list-directory` and `read-file-chunk` (permission `read-files`). It reads
+  any directory and any file that the user of the agents can read, and it writes
+  nothing.
+    - The picker lists a node only when its `agent22` is 7.34.4 or later (`min_version`
+      of the workspace in `c_app.js`). Each node opens a tab, `C_AGENT_FILES`, pinned to
+      it.
+    - The directory is the route of the tab: `/files/node/<node>/etc/nginx` shows
+      `/etc/nginx`, with each segment encoded. Up, Go and a click on a directory move
+      the route, and `EV_ROUTE_CHANGED` lists the directory, so F5 and Back keep it.
+    - The table follows the rule of the admin tables: a filter on every column, the
+      paginator always, every entry in the browser. Directories come first. Every
+      column is shown, and on a phone the table scrolls sideways (no
+      `responsiveLayout`).
+    - A click on a file shows its first MiB when it is UTF-8 with no NUL. A download
+      asks for chunks of 8 MiB, one at a time, and saves the joined bytes: 512 MiB at
+      most. A chunk refused `busy` is asked again after 1 s, 5 times at most. A size or
+      an mtime that changes between two chunks stops the download.
+    - The states are `ST_IDLE`, `ST_LISTING` and `ST_READING`, and every request carries
+      the tag `console_purpose: "files"` on the shared link.
+
+  The pure helpers are in `files_helpers.js` (test: `files_helpers.test.js`).
+  `scripts/qa.mjs --check files` (with `QA_FILES_NODE`) lists the root and a
+  directory, checks that every column is shown with the size and the date of a row,
+  shows a file, downloads one whole, and goes Up and reloads.
+
 ## gui_agent 1.6.3 (2026-12-08)
 
 - gui_agent: on the agent22 plane (`.ovh`), the rail shows only Commands and Terminal.

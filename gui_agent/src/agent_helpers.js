@@ -661,17 +661,29 @@ function viewer_shell_config(config)
 /***************************************************************
  *  The shell config of the agent22 plane: a control center whose
  *  agents are `yuneta_agent22` (deploy_info().plane, the hostname that
- *  also chose the control center). Commands and Terminal only.
+ *  also chose the control center). Commands, Terminal and Files.
  *
  *  yuneta_agent22 is the minimal agent: it answers its own commands
- *  (help, the consoles, the packages) and opens a console, and that
- *  is all. It has no `command-agent`, so Schemas and Users, which
- *  address a service of the agent with it, get "command not
+ *  (help, the consoles, the packages, the files) and opens a console,
+ *  and that is all. It has no `command-agent`, so Schemas and Users,
+ *  which address a service of the agent with it, get "command not
  *  available: 'command-agent'"; and it runs no yunos, which is what
- *  Scenarios watches and runs.
+ *  Scenarios watches and runs. Files is its own: list-directory and
+ *  read-file-chunk (7.34.4).
  ***************************************************************/
 const AGENT22_SHELL = {
-    workspaces:  ["commands", "terminal"],
+    workspaces:  ["commands", "terminal", "files"],
+    hidden_tabs: [],
+    home:        "/commands/node"
+};
+
+/***************************************************************
+ *  The shell config of the agents plane (`yuneta_agent`): every
+ *  workspace but Files, whose commands the main agent does not have
+ *  (its dir-* and read-file stay under /yuneta, by design).
+ ***************************************************************/
+const AGENTS_SHELL = {
+    workspaces:  ["commands", "terminal", "schemas", "users", "scenarios"],
     hidden_tabs: [],
     home:        "/commands/node"
 };
@@ -686,9 +698,10 @@ function agent22_shell_config(config)
  *
  *      -> the config of the shell a session gets: the viewer's
  *      (Scenarios only) when the user may not command the agents, the
- *      agent22 plane's (Commands and Terminal only) when `plane` is
- *      "agent22", else the whole app's. A viewer on the agent22 plane
- *      keeps the viewer's: the plane's would leave it nothing.
+ *      agent22 plane's (Commands, Terminal, Files) when `plane` is
+ *      "agent22", else the agents plane's (all but Files). A viewer
+ *      on the agent22 plane keeps the viewer's: the plane's would
+ *      leave it nothing.
  *
  *          session_shell_config(app_config, false, deploy_info().plane)
  ***************************************************************/
@@ -700,7 +713,7 @@ function session_shell_config(config, viewer, plane)
     if(plane === "agent22") {
         return agent22_shell_config(config);
     }
-    return config;
+    return shell_config_keeping(config, AGENTS_SHELL);
 }
 
 /***************************************************************

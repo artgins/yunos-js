@@ -436,7 +436,11 @@ const WORKSPACES = {
      *  each control center: a store per yuno, so a tab per yuno, from the
      *  same tree picker, asked whether each yuno keeps users.  */
     users:      {min_version: "7.7.0", tab_gclass: "C_AGENT_USERS", unit: "yuno",
-                 authz_check: true, routed: true}
+                 authz_check: true, routed: true},
+    /*  Files browses the disk of a node: agent22's list-directory and
+     *  read-file-chunk (7.34.4), so only on the agent22 plane's shell.
+     *  Its tab's subpath is the path of the directory shown.  */
+    files:      {min_version: "7.34.4", tab_gclass: "C_AGENT_FILES", routed: true}
 };
 
 function picker_route(ws)

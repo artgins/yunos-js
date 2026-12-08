@@ -42,6 +42,12 @@
                 "kw": { "title": "terminal", "node": "" },
                 "lifecycle": "keep_alive"
             },
+            "/files/node": {
+                "stage": "main",
+                "gclass": "C_AGENT_FILES",
+                "kw": { "title": "files", "node": "" },
+                "lifecycle": "keep_alive"
+            },
             "/schemas/node": {
                 "stage": "main",
                 "gclass": "C_AGENT_TREEDB",
@@ -152,7 +158,7 @@
                 "left":   { "layout": "vertical", "icon_pos": "left", "show_label": true },
                 "bottom": { "layout": "icon-bar", "icon_pos": "top",  "show_label": true }
             },
-            "_items_comment": "Five primary options, all of them WORK — preferences left this level for the avatar menu (/preferences). Commands and Terminal are per NODE; Schemas and Users per YUNO (their picker is the C_STATS_NODES tree, Schemas marking the yunos with a treedb and Users the ones that keep users). Each of those four declares ONLY its fixed node-picker tab here; the C_APP workspaces controller replaces the submenu at runtime, keeping this picker as tab 0 and appending one closable tab per selected node or yuno. The fifth, Scenarios, has three FIXED tabs: the scenarios the control center keeps (C_SCENARIOS), the tree of yunos (ticking yunos makes a scenario of them, shown as cards — what Statistics was) and the live view of the scenario chosen (C_AGENT_MONITOR). Commands/Schemas/Users list only agents >= 7.7.0 (min_version); Terminal (PTY backdoor) lists every version. On the agent22 plane (.ovh) the shell keeps Commands and Terminal only (agent22_shell_config in agent_helpers.js): yuneta_agent22 has no command-agent and runs no yunos.",
+            "_items_comment": "Five primary options, all of them WORK — preferences left this level for the avatar menu (/preferences). Commands and Terminal are per NODE; Schemas and Users per YUNO (their picker is the C_STATS_NODES tree, Schemas marking the yunos with a treedb and Users the ones that keep users). Each of those four declares ONLY its fixed node-picker tab here; the C_APP workspaces controller replaces the submenu at runtime, keeping this picker as tab 0 and appending one closable tab per selected node or yuno. The fifth, Scenarios, has three FIXED tabs: the scenarios the control center keeps (C_SCENARIOS), the tree of yunos (ticking yunos makes a scenario of them, shown as cards — what Statistics was) and the live view of the scenario chosen (C_AGENT_MONITOR). Commands/Schemas/Users list only agents >= 7.7.0 (min_version); Terminal (PTY backdoor) lists every version. Files (the disk of a node, read only) needs agent22 7.34.4. Each plane keeps its own list (agent_helpers.js): the agent22 plane (.ovh) Commands, Terminal and Files, since yuneta_agent22 has no command-agent and runs no yunos; the agents plane (.com) every workspace but Files.",
             "items": [
                 {
                     "id": "commands",
@@ -198,6 +204,31 @@
                                     "stage": "main",
                                     "gclass": "C_NODES",
                                     "kw": { "title": "nodes", "workspace": "terminal", "min_version": "" },
+                                    "lifecycle": "keep_alive"
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "id": "files",
+                    "name": "files",
+                    "icon": "yi-folder-tree",
+                    "tooltip": "browse the files of a node",
+                    "route": "/files",
+                    "submenu": {
+                        "render": { "top-sub": "tabs" },
+                        "default": "/files/node",
+                        "items": [
+                            {
+                                "id": "picker",
+                                "name": "nodes",
+                                "icon": "yi-server",
+                                "route": "/files/nodes",
+                                "target": {
+                                    "stage": "main",
+                                    "gclass": "C_NODES",
+                                    "kw": { "title": "nodes", "workspace": "files", "min_version": "7.34.4" },
                                     "lifecycle": "keep_alive"
                                 }
                             }

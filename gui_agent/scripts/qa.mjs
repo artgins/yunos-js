@@ -60,6 +60,8 @@
  *          node scripts/qa.mjs --check roleswrite      # a role created, edited and deleted (leaves none)
  *          node scripts/qa.mjs --check permlive        # controls follow a role taken and given, no reload (QA_PERM_OFF, QA_PERM_ON)
  *          node scripts/qa.mjs --check noderecord      # the nodes table: host/uuid links, a node's card in a dialog
+ *          node scripts/qa.mjs --url https://artgins.yunetacontrol.ovh --check files
+ *                                                      # Files: a directory, a file shown, Up, F5 (QA_FILES_NODE)
  *
  *      A BUILD NOT DEPLOYED YET is checked against the same live plane with
  *      --dist: every GET of the plane's origin that names a file of that
@@ -1222,6 +1224,200 @@ async function check_noderecord(page, args, step, out_dir)
     return ok;
 }
 
+/*
+ *  --check files: the Files workspace of the agent22 plane (only there;
+ *  run it with --url of the .ovh plane), on QA_FILES_NODE, an agent22 of
+ *  7.34.4 or later. Read only: nothing is written on the node.
+ *
+ *  The node's tab is opened from the picker (a click on its host). Then:
+ *  the root lists QA_FILES_DIR's first segment; the route of
+ *  QA_FILES_DIR (default /yuneta/agent) lists it and the path box says
+ *  it; every column is shown, with the size and the date of a row (a
+ *  phone scrolls the table sideways to them); a click on QA_FILES_FILE
+ *  (default yuneta_agent22.json) shows its
+ *  text in a dialog; QA_FILES_DOWNLOAD (default yuneta_agent22, some 35
+ *  MiB: five chunks through the control center) is downloaded, and the
+ *  file saved is the size the table says; Up goes to the parent, in the
+ *  route too; and a reload of a directory's route keeps it.
+ */
+const FILES_NODE = qa_setting("QA_FILES_NODE");
+const FILES_DIR = qa_setting("QA_FILES_DIR", "/yuneta/agent");
+const FILES_FILE = qa_setting("QA_FILES_FILE", "yuneta_agent22.json");
+const FILES_DOWNLOAD = qa_setting("QA_FILES_DOWNLOAD", "yuneta_agent22");
+
+/*  size_text() of files_helpers.js: the size the table shows  */
+function files_size_text(bytes)
+{
+    if(bytes < 1024) {
+        return `${bytes} B`;
+    }
+    const units = ["KiB", "MiB", "GiB", "TiB"];
+    let v = bytes;
+    let u = -1;
+    while(v >= 1024 && u < units.length - 1) {
+        v /= 1024;
+        u++;
+    }
+    return `${v.toFixed(1)} ${units[u]}`;
+}
+
+async function check_files(page, args, step, out_dir)
+{
+    const hash = () => page.evaluate(() => decodeURIComponent(window.location.hash));
+    const go = async (h) => {
+        await page.evaluate((x) => { window.location.hash = x; }, h);
+        await page.waitForTimeout(2500);
+    };
+    const names = () => page.evaluate(() =>
+        [...document.querySelectorAll(".FILES_TABLE .tabulator-row .FILES_NAME")].map((e) => e.textContent));
+    const path_box = () => page.evaluate(() => {
+        const $i = document.querySelector(".FILES_PATH");
+        return $i ? $i.value : null;
+    });
+
+    await go("#/files/nodes");
+    const $host = page.locator(".NODES_TABLE .tabulator-row .NODES_HOST:visible", {hasText: FILES_NODE}).first();
+    try {
+        await $host.waitFor({timeout: DEFAULTS.TIMEOUT});
+    } catch(e) {
+        step("check files", false, `no '${FILES_NODE}' in the picker of Files (an agent22 of 7.34.4 or later)`);
+        return false;
+    }
+    await $host.click();
+    await page.waitForTimeout(1500);
+    const tab = await page.evaluate((node) => {
+        const as = [...document.querySelectorAll("a[href^='#/files/node/']")];
+        const a = as.find((x) => (x.getAttribute("href") || "").includes(encodeURIComponent(node)));
+        return a ? a.getAttribute("href") : null;
+    }, FILES_NODE);
+    if(!tab) {
+        step("check files", false, `no tab for '${FILES_NODE}' after a click on it`);
+        return false;
+    }
+
+    let ok = true;
+    const first = FILES_DIR.split("/").filter((x) => x)[0] || "";
+    await go(tab);
+    await page.waitForSelector(".FILES_TABLE .tabulator-row", {timeout: DEFAULTS.TIMEOUT});
+    let at_root = await names();
+    let root_ok = (await path_box()) === "/" && at_root.includes(first);
+    step("check files: the root lists the disk", root_ok,
+        `path '${await path_box()}', ${at_root.length} entries${root_ok ? "" : `, no '${first}'`}`);
+    ok = ok && root_ok;
+    await page.screenshot({path: join(out_dir, "files-root.png"), fullPage: true});
+
+    const dir_route = `${tab}${FILES_DIR.split("/").map((x) => encodeURIComponent(x)).join("/")}`;
+    await go(dir_route);
+    const rows_of = () => page.evaluate(() => {
+        return document.querySelectorAll(".FILES_TABLE .tabulator-row").length;
+    });
+    let dir_ok = (await path_box()) === FILES_DIR && (await rows_of()) > 0;
+    step(`check files: the route of ${FILES_DIR} lists it`, dir_ok,
+        `path '${await path_box()}', ${await rows_of()} rows on the page`);
+    ok = ok && dir_ok;
+    await page.screenshot({path: join(out_dir, "files-dir.png"), fullPage: true});
+
+    /*  Every column is shown at any width, with the size and the date of
+     *  the first row; where the columns do not fit the table scrolls
+     *  sideways, and the date is reached by scrolling  */
+    const cols = await page.evaluate(() => {
+        const fields = ["name", "size", "mtime", "mode", "owner", "group"];
+        const $t = document.querySelector(".FILES_TABLE");
+        const hidden = fields.filter((f) => {
+            const $c = $t.querySelector(`.tabulator-col[tabulator-field='${f}']`);
+            return !$c || getComputedStyle($c).display === "none";
+        });
+        const $row = $t.querySelector(".tabulator-row");
+        const cell = (f) => {
+            const $c = $row && $row.querySelector(`.tabulator-cell[tabulator-field='${f}']`);
+            return $c ? $c.textContent.trim() : "";
+        };
+        const $h = $t.querySelector(".tabulator-tableholder");
+        const $d = $t.querySelector(".tabulator-col[tabulator-field='mtime']");
+        let date_reached = true;
+        if($h.scrollWidth > $h.clientWidth && $d) {
+            $h.scrollLeft = $d.offsetLeft;
+            const hb = $h.getBoundingClientRect();
+            const $dc = $row && $row.querySelector(".tabulator-cell[tabulator-field='mtime']");
+            const db = $dc ? $dc.getBoundingClientRect() : null;
+            date_reached = !!db && db.left >= hb.left - 1 && db.left < hb.right;
+            $h.scrollLeft = 0;
+        }
+        return {hidden, size: cell("size"), mtime: cell("mtime"),
+                scrolls: $h.scrollWidth > $h.clientWidth, date_reached};
+    });
+    let cols_ok = cols.hidden.length === 0 && cols.size !== "" && cols.mtime !== "" && cols.date_reached;
+    step("check files: every column is shown, the size and the date too", cols_ok,
+        cols.hidden.length ? `hidden: ${cols.hidden.join(", ")}` :
+            `first row: '${cols.size}', '${cols.mtime}'` +
+            `${cols.scrolls ? `, the table scrolls sideways${cols.date_reached ? "" : " but the date is not reached"}` : ""}`);
+    ok = ok && cols_ok;
+
+    /*  Found as a person finds it: the filter of the column of names
+     *  (the directory can hold more than one page)  */
+    /*  typed key by key: Tabulator filters on the keys, not on a fill  */
+    await page.locator(".FILES_TABLE .tabulator-col[tabulator-field='name'] input").pressSequentially(FILES_FILE);
+    await page.waitForTimeout(1200);
+    await page.locator(".FILES_TABLE .tabulator-row .FILES_NAME", {hasText: FILES_FILE}).first().click();
+    let view_ok = false;
+    try {
+        await page.waitForSelector(".FILES_VIEW_DIALOG .FILES_VIEW_TEXT", {timeout: DEFAULTS.TIMEOUT});
+        const text = await page.locator(".FILES_VIEW_DIALOG .FILES_VIEW_TEXT").textContent();
+        view_ok = text.length > 0;
+        step(`check files: ${FILES_FILE} is shown as text`, view_ok, `${text.length} characters`);
+    } catch(e) {
+        step(`check files: ${FILES_FILE} is shown as text`, false, "no dialog with its text");
+    }
+    ok = ok && view_ok;
+    await page.screenshot({path: join(out_dir, "files-view.png"), fullPage: true});
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(800);
+
+    const $filter = page.locator(".FILES_TABLE .tabulator-col[tabulator-field='name'] input");
+    await $filter.fill("");
+    await $filter.pressSequentially(FILES_DOWNLOAD);
+    await page.waitForTimeout(1200);
+    const $row = page.locator(".FILES_TABLE .tabulator-row").filter({
+        has: page.locator(".FILES_NAME", {hasText: new RegExp(`^${FILES_DOWNLOAD.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`)})
+    }).first();
+    let dl_ok = false;
+    try {
+        const shown = (await $row.locator(".tabulator-cell[tabulator-field='size']").textContent()).trim();
+        const [download] = await Promise.all([
+            page.waitForEvent("download", {timeout: 180000}),
+            $row.locator(".FILES_DOWNLOAD").click()
+        ]);
+        const saved = join(out_dir, "files-download.bin");
+        await download.saveAs(saved);
+        const bytes = statSync(saved).size;
+        dl_ok = bytes > 0 && files_size_text(bytes) === shown;
+        step(`check files: ${FILES_DOWNLOAD} is downloaded whole`, dl_ok,
+            `${bytes} bytes saved (${files_size_text(bytes)}), the table says ${shown}`);
+    } catch(e) {
+        step(`check files: ${FILES_DOWNLOAD} is downloaded whole`, false, String(e).split("\n")[0]);
+    }
+    ok = ok && dl_ok;
+    await $filter.fill("");
+    await $filter.press("Backspace");
+    await page.waitForTimeout(800);
+
+    await page.click(".FILES_UP");
+    await page.waitForTimeout(2500);
+    const parent = FILES_DIR.split("/").slice(0, -1).join("/") || "/";
+    let up_ok = (await path_box()) === parent && (await hash()).endsWith(parent === "/" ? tab.slice(1) : parent);
+    step("check files: Up goes to the parent, in the route too", up_ok,
+        `path '${await path_box()}', route '${await hash()}'`);
+    ok = ok && up_ok;
+
+    await page.goto(`${args.url}/${dir_route}`, {waitUntil: "load"});
+    await page.waitForSelector(".C_YUI_SHELL", {timeout: DEFAULTS.TIMEOUT});
+    await page.waitForTimeout(5000);
+    let kept = (await path_box()) === FILES_DIR && (await rows_of()) > 0;
+    step("check files: a reload keeps the directory", kept, `path '${await path_box()}'`);
+    ok = ok && kept;
+    return ok;
+}
+
 const CHECKS = {
     schemaback: check_schemaback,
     gobjtree: check_gobjtree,
@@ -1236,6 +1432,7 @@ const CHECKS = {
     roleswrite: check_roleswrite,
     permlive: check_permlive,
     noderecord: check_noderecord,
+    files: check_files,
 };
 
 /*
@@ -1257,6 +1454,7 @@ const CHECK_SETTINGS = {
     roles: ["QA_ROLES_ROLE"],
     roleswrite: [],
     permlive: ["QA_HELD_SCENARIO", "QA_PERM_OFF", "QA_PERM_ON"],
+    files: ["QA_FILES_NODE"],
 };
 
 /*
