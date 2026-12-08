@@ -6,6 +6,23 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.6.3 (2026-12-08)
+
+- gui_agent: on the agent22 plane (`.ovh`), the rail shows only Commands and Terminal.
+  `yuneta_agent22` answers its own commands and opens a console, and it does nothing more.
+  Schemas and Users address a service of the agent with `command-agent`, and agent22 does
+  not have that command, so the two workspaces showed only the error `command not
+  available: 'command-agent'`. Scenarios watches and runs yunos, and agent22 runs no yunos.
+  `deploy_info().plane`, the same value that selects the control center, selects the shell
+  (`session_shell_config()` and `agent22_shell_config()` in `agent_helpers.js`). The
+  viewer's shell (Scenarios only) and the new one share one function,
+  `shell_config_keeping()`, which keeps a list of workspaces. A workspace added later is
+  not offered on the agent22 plane until somebody adds it to that list. Before it builds
+  the tabs of a workspace, `C_APP` now asks whether the shell has that workspace. Before,
+  it asked whether the user was a viewer. A user without `command-agent` keeps the
+  viewer's shell on both planes. Test: `agent_helpers.test.js`
+  ("agent22_shell_config", "session_shell_config").
+
 ## gui_agent 1.6.2, gui_treedb 1.5.6 + gobj-ui ^7.33.2 (2026-12-05)
 
 - gui_agent, performance: each period, the charts of the Monitor get the rows of the

@@ -17,6 +17,8 @@ import app_config from "./app_config.json";
 import {
     cc_may,
     viewer_shell_config,
+    agent22_shell_config,
+    session_shell_config,
     AGENT_YUNO_ID,
     is_agent_yuno,
     cmd2agent_service,
@@ -565,6 +567,58 @@ describe("viewer_shell_config", () => {
         expect(app_config.toolbar.items.find((it) => it.id === "brand").action.route).toBe("/commands/nodes");
         expect(app_config.menu.primary.items.length).toBe(5);
         expect(app_config.shell.stages.main.default_route).toBe("/commands/node");
+    });
+});
+
+describe("agent22_shell_config: the plane of yuneta_agent22", () => {
+    const c = agent22_shell_config(app_config);
+    test("Commands and Terminal only: no Schemas, Users or Scenarios", () => {
+        expect(c.menu.primary.items.map((it) => it.id)).toEqual(["commands", "terminal"]);
+        expect(c.shell.stages.main.default_route).toBe("/commands/node");
+        expect(Object.keys(c.shell.routes).sort())
+            .toEqual(["/commands/node", "/preferences", "/terminal/node"]);
+    });
+    test("each kept workspace keeps its node picker", () => {
+        for(let it of c.menu.primary.items) {
+            expect(it.submenu.items.map((sub) => sub.id)).toEqual(["picker"]);
+        }
+    });
+    test("every navigate of the toolbar stays in the shell", () => {
+        let brand = c.toolbar.items.find((it) => it.id === "brand");
+        expect(brand.action).toEqual({type: "navigate", route: "/commands/nodes"});
+        let routes = [];
+        let walk = (items) => {
+            for(let it of items || []) {
+                if(it.action && it.action.type === "navigate") {
+                    routes.push(it.action.route);
+                }
+                if(it.action && it.action.items) {
+                    walk(it.action.items);
+                }
+            }
+        };
+        walk(c.toolbar.items);
+        for(let r of routes) {
+            expect(["commands", "terminal", "preferences"]).toContain(r.split("/")[1]);
+        }
+    });
+    test("a copy: the app's config is untouched", () => {
+        expect(app_config.menu.primary.items.length).toBe(5);
+        expect(Object.keys(app_config.shell.routes)).toContain("/users/node");
+    });
+});
+
+describe("session_shell_config: which shell a session gets", () => {
+    const ids = (c) => c.menu.primary.items.map((it) => it.id);
+    test("the agents plane: the whole app", () => {
+        expect(session_shell_config(app_config, false, "agents")).toBe(app_config);
+    });
+    test("the agent22 plane: Commands and Terminal", () => {
+        expect(ids(session_shell_config(app_config, false, "agent22"))).toEqual(["commands", "terminal"]);
+    });
+    test("a viewer: Scenarios, on either plane (the agent22 one would leave nothing)", () => {
+        expect(ids(session_shell_config(app_config, true, "agents"))).toEqual(["scenarios"]);
+        expect(ids(session_shell_config(app_config, true, "agent22"))).toEqual(["scenarios"]);
     });
 });
 

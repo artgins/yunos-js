@@ -33,6 +33,16 @@ because the deployment identity is **derived from the serving hostname**
 | `artgins.yunetacontrol.com` | `yuneta_agent`   | `wss://<host>:1996` | `https://<host>:1806` |
 | `artgins.yunetacontrol.ovh` | `yuneta_agent22` | `wss://<host>:1997` | `https://<host>:1807` |
 
+On the `.ovh` plane, the rail shows only Commands and Terminal (1.6.3).
+`yuneta_agent22` answers its own commands and opens a console, and it does
+nothing more. Schemas and Users address a service of the agent with
+`command-agent`, and agent22 does not have that command. Before 1.6.3, those
+two workspaces showed only the error `command not available: 'command-agent'`.
+Scenarios watches and runs yunos, and agent22 runs no yunos.
+`deploy_info().plane` selects the shell. It is the same value that selects the
+control center (`session_shell_config()` in `agent_helpers.js`). A user without
+the permission `command-agent` keeps the shell of Scenarios only, on both planes.
+
 `deploy-com.sh` / `deploy-ovh.sh` rsync `dist/` to each vhost on `artgins.com`,
 without the source maps: the build makes them `hidden` (kept in `dist/` to decode
 a stack from the remote log) and the rsync hides `*.map`.
@@ -748,8 +758,8 @@ picker therefore prepends a row for it, under the sentinel yuno id
 command is the agent's own `command-agent service=<treedb>` instead of
 `command-yuno id=<yuno> service=<treedb>`. That line is `cmd2agent_service()`
 in `agent_helpers.js`, used by all four places that address a service behind an
-agent. On the `.ovh` plane the same row reaches **`yuneta_agent22`**, because
-`deploy.js` maps the serving host to its control center — no extra code.
+agent. The `.ovh` plane does not offer Schemas or Users (1.6.3), because
+`yuneta_agent22` has no `command-agent`. See *Where it is served*, above.
 
 What it cannot do there is **Apply**: applying is restarting the owning yuno,
 and the agent is not one of the yunos it manages, so `kill-yuno` does nothing

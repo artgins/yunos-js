@@ -1164,9 +1164,8 @@ function set_node_yunos(gobj, node, data)
      *  or a users store, and the row is addressed with the agent's own
      *  `command-agent` from here on.
      *
-     *  On the .ovh plane the agent this reaches IS yuneta_agent22, so
-     *  the same row shows that one with no extra code (deploy.js maps
-     *  the host to its control center).
+     *  The .ovh plane offers neither picker: its agent is yuneta_agent22,
+     *  which has no `command-agent` (agent22_shell_config).
      */
     if(probe_kind(gobj)) {
         let agent = priv.nodes.find((n) => node_id(n) === node);

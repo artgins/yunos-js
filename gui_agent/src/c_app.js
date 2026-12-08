@@ -13,7 +13,10 @@
  *           control center has said what the user may do there
  *           (`my-permissions`, kept in C_AGENT_CONFIG): a user who may not
  *           command the agents gets a shell of Scenarios only
- *           (viewer_shell_config). Tears it down on logout.
+ *           (viewer_shell_config), and the agent22 plane (a control
+ *           center of yuneta_agent22s, deploy_info().plane) one of
+ *           Commands and Terminal only (agent22_shell_config). Tears it
+ *           down on logout.
  *        4. Owns the app chrome the shell publishes: avatar initials,
  *           theme toggle, language toggle, logout.
  *
@@ -72,7 +75,8 @@ import {
     agent_config_may,
     stats_sel_parse,
 } from "./c_agent_config.js";
-import {viewer_shell_config, answered_command} from "./agent_helpers.js";
+import {session_shell_config, answered_command} from "./agent_helpers.js";
+import {deploy_info} from "./conf/deploy.js";
 
 import {
     setup_dev,
@@ -316,12 +320,16 @@ function build_shell(gobj)
      *  subscriber, and C_APP must not receive events it does not declare
      *  ("event NOT defined in state"). Subscribe ONLY to the chrome we
      *  act on: theme/language toggles and Sign Out. */
-    let config = gobj_read_attr(gobj, "config");
+    let config = session_shell_config(
+        gobj_read_attr(gobj, "config"), priv.viewer, deploy_info().plane);
     let shell = gobj_create_pure_child("shell", "C_YUI_SHELL", {
-        config:     priv.viewer ? viewer_shell_config(config) : config,
+        config:     config,
         use_hash:   gobj_read_attr(gobj, "use_hash")
     }, gobj);
     priv.shell = shell;
+    /*  What the per-node workspaces controller may build tabs in  */
+    priv.shell_workspaces = ((config.menu && config.menu.primary && config.menu.primary.items) || [])
+        .map((it) => it.id);
     gobj_subscribe_event(shell, "EV_TOGGLE_THEME",    {}, gobj);
     gobj_subscribe_event(shell, "EV_TOGGLE_LANGUAGE", {}, gobj);
     gobj_subscribe_event(shell, "EV_LOGOUT",          {}, gobj);
@@ -386,6 +394,7 @@ function destroy_shell(gobj)
         gobj_destroy(priv.shell);
         priv.shell = null;
     }
+    priv.shell_workspaces = [];
 }
 
 
@@ -587,8 +596,8 @@ function workspace_picker_item(ws)
 function rebuild_workspace_tabs(gobj, ws)
 {
     let priv = gobj.priv;
-    if(!priv.shell || !WORKSPACES[ws] || priv.viewer) {
-        return;     /*  a viewer's shell has no per-node workspace  */
+    if(!priv.shell || !WORKSPACES[ws] || (priv.shell_workspaces || []).indexOf(ws) < 0) {
+        return;     /*  not in this shell: a viewer's, the agent22 plane's  */
     }
     let spec = WORKSPACES[ws];
     let config = gobj_find_service("agent_config", false);

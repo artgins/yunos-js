@@ -576,68 +576,131 @@ function cc_may(perms, permission, scenario_id)
 }
 
 /***************************************************************
- *  The shell config of a user who may not command the agents (no
- *  `command-agent`): Scenarios only -- its list and its live view.
- *  Commands, Terminal, Schemas, Users and the tree of yunos all talk
- *  to the agents through `command-agent`, so they would show nothing
- *  but refusals. A toolbar item that navigates out of them (the brand,
- *  to Commands) goes to the viewer's home instead. A copy: the config of
- *  the app is not touched.
+ *  shell_config_keeping(config, keep)
+ *
+ *      -> a copy of the shell config with only the primary workspaces
+ *      of `keep.workspaces`, without the tabs of `keep.hidden_tabs`,
+ *      landing on `keep.home`. The routes of the workspaces dropped go,
+ *      /preferences always stays, and a toolbar item that navigates
+ *      into a workspace dropped (the brand, to Commands) goes to the
+ *      home instead. The config of the app is not touched.
+ *
+ *      A list of what STAYS, not of what goes: a workspace added to
+ *      the app later is not offered where nobody checked that it works.
  ***************************************************************/
-const VIEWER_WORKSPACES = ["scenarios"];
-const VIEWER_HIDDEN_TABS = ["yunos"];
-const VIEWER_HOME = "/scenarios/list";
-
-function viewer_route_kept(route)
+function shell_route_kept(route, keep)
 {
     let ws = (typeof route === "string" ? route : "").split("/")[1] || "";
-    return !ws || ws === "preferences" || VIEWER_WORKSPACES.indexOf(ws) >= 0;
+    return !ws || ws === "preferences" || keep.workspaces.indexOf(ws) >= 0;
 }
 
-function viewer_toolbar_routes(items)
+function shell_toolbar_routes(items, keep)
 {
     for(let it of (Array.isArray(items) ? items : [])) {
         let action = it && it.action;
         if(!action) {
             continue;
         }
-        if(action.type === "navigate" && !viewer_route_kept(action.route)) {
-            action.route = VIEWER_HOME;
+        if(action.type === "navigate" && !shell_route_kept(action.route, keep)) {
+            action.route = keep.home;
         }
         if(Array.isArray(action.items)) {
-            viewer_toolbar_routes(action.items);
+            shell_toolbar_routes(action.items, keep);
         }
     }
 }
 
-function viewer_shell_config(config)
+function shell_config_keeping(config, keep)
 {
     let c = JSON.parse(JSON.stringify(config));
     let primary = c.menu && c.menu.primary;
     if(primary && Array.isArray(primary.items)) {
-        primary.items = primary.items.filter((it) => VIEWER_WORKSPACES.indexOf(it.id) >= 0);
+        primary.items = primary.items.filter((it) => keep.workspaces.indexOf(it.id) >= 0);
         for(let it of primary.items) {
             if(it.submenu && Array.isArray(it.submenu.items)) {
                 it.submenu.items = it.submenu.items.filter(
-                    (sub) => VIEWER_HIDDEN_TABS.indexOf(sub.id) < 0);
+                    (sub) => keep.hidden_tabs.indexOf(sub.id) < 0);
             }
         }
     }
     let shell = c.shell || {};
     if(shell.stages && shell.stages.main) {
-        shell.stages.main.default_route = VIEWER_HOME;
+        shell.stages.main.default_route = keep.home;
     }
     if(shell.routes && typeof shell.routes === "object") {
         for(let route of Object.keys(shell.routes)) {
-            if(!viewer_route_kept(route)) {
+            if(!shell_route_kept(route, keep)) {
                 delete shell.routes[route];
             }
         }
     }
     if(c.toolbar) {
-        viewer_toolbar_routes(c.toolbar.items);
+        shell_toolbar_routes(c.toolbar.items, keep);
     }
     return c;
+}
+
+/***************************************************************
+ *  The shell config of a user who may not command the agents (no
+ *  `command-agent`): Scenarios only -- its list and its live view.
+ *  Commands, Terminal, Schemas, Users and the tree of yunos all talk
+ *  to the agents through `command-agent`, so they would show nothing
+ *  but refusals.
+ ***************************************************************/
+const VIEWER_SHELL = {
+    workspaces:  ["scenarios"],
+    hidden_tabs: ["yunos"],
+    home:        "/scenarios/list"
+};
+
+function viewer_shell_config(config)
+{
+    return shell_config_keeping(config, VIEWER_SHELL);
+}
+
+/***************************************************************
+ *  The shell config of the agent22 plane: a control center whose
+ *  agents are `yuneta_agent22` (deploy_info().plane, the hostname that
+ *  also chose the control center). Commands and Terminal only.
+ *
+ *  yuneta_agent22 is the minimal agent: it answers its own commands
+ *  (help, the consoles, the packages) and opens a console, and that
+ *  is all. It has no `command-agent`, so Schemas and Users, which
+ *  address a service of the agent with it, get "command not
+ *  available: 'command-agent'"; and it runs no yunos, which is what
+ *  Scenarios watches and runs.
+ ***************************************************************/
+const AGENT22_SHELL = {
+    workspaces:  ["commands", "terminal"],
+    hidden_tabs: [],
+    home:        "/commands/node"
+};
+
+function agent22_shell_config(config)
+{
+    return shell_config_keeping(config, AGENT22_SHELL);
+}
+
+/***************************************************************
+ *  session_shell_config(config, viewer, plane)
+ *
+ *      -> the config of the shell a session gets: the viewer's
+ *      (Scenarios only) when the user may not command the agents, the
+ *      agent22 plane's (Commands and Terminal only) when `plane` is
+ *      "agent22", else the whole app's. A viewer on the agent22 plane
+ *      keeps the viewer's: the plane's would leave it nothing.
+ *
+ *          session_shell_config(app_config, false, deploy_info().plane)
+ ***************************************************************/
+function session_shell_config(config, viewer, plane)
+{
+    if(viewer) {
+        return viewer_shell_config(config);
+    }
+    if(plane === "agent22") {
+        return agent22_shell_config(config);
+    }
+    return config;
 }
 
 /***************************************************************
@@ -685,6 +748,8 @@ export {
     word_start_filter,
     cc_may,
     viewer_shell_config,
+    agent22_shell_config,
+    session_shell_config,
     AGENT_YUNO_ID,
     SYSTEM_TREEDB,
     is_agent_yuno,
