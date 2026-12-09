@@ -60,7 +60,10 @@ import {
     yui_tabulator_name_filters
 } from "@yuneta/gobj-ui/src/yui_tabulator_i18n.js";
 import {yui_table_filter_clear} from "@yuneta/gobj-ui/src/yui_table_filter_clear.js";
-import {yui_table_paging} from "@yuneta/gobj-ui/src/yui_table_standard.js";
+import {
+    yui_table_paging,
+    yui_table_keep_page_size,
+} from "@yuneta/gobj-ui/src/yui_table_standard.js";
 import {text_node, text_title_formatter} from "@yuneta/gobj-ui/src/yui_text.js";
 
 import {TabulatorFull as Tabulator} from "tabulator-tables";
@@ -98,6 +101,10 @@ import {
  *              Constants
  ***************************************************************/
 const GCLASS_NAME = "C_AGENT_CONSOLE";
+
+/*  The name under which the table keeps its rows per page (gobj-ui
+ *  yui_table_standard.js), in the browser.  */
+const TABLE_ID = "console";
 
 const HISTORY_MAX = 30;
 
@@ -1687,7 +1694,7 @@ function render_table(gobj, schema, data)
          *  README, "Conventions" -> "A table: a filter on every column, the
          *  paginator always, the toolbar in one row"). Copy takes the rows
          *  the filters leave, on every page.  */
-        ...yui_table_paging(),
+        ...yui_table_paging({persist_id: TABLE_ID}),
         data:           data,
         layout:         "fitDataFill",
         columns:        [yui_selection_column()].concat(make_columns_from_schema(schema)),
@@ -1695,6 +1702,7 @@ function render_table(gobj, schema, data)
         maxHeight:      "100%",
         placeholder:    "—"
     });
+    yui_table_keep_page_size(priv.tabulator, TABLE_ID);
     /*  The filter box of each column, drawn by Tabulator with no name:
      *  named after the build (and again on a language change, by
      *  yui_tabulator_relocalize()), and given its ✕ — a filter is

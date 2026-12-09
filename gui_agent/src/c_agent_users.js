@@ -141,6 +141,11 @@ import {
  ***************************************************************/
 const GCLASS_NAME = "C_AGENT_USERS";
 
+/*  The names under which the tables keep their rows per page (gobj-ui
+ *  yui_table_standard.js), in the browser.  */
+const USERS_TABLE_ID = "users";
+const ROLES_TABLE_ID = "roles";
+
 /*  The names of the fields of a role's sheet: role_input() and
  *  role_check() hand each to t() as a variable, so they are published for
  *  validate-locales.  */
@@ -577,11 +582,11 @@ function create_table(gobj)
         columnDefaults:   {headerHozAlign: "left", resizable: true},
         /*  The standard table: a filter on every column of data, the
          *  paginator always, every user loaded.  */
-        ...yui_table_paging(),
+        ...yui_table_paging({persist_id: USERS_TABLE_ID}),
         columns:          yui_table_filters(make_columns(gobj)),
         initialSort:      [{column: "id", dir: "asc"}]
     });
-    yui_table_wire(table, t);
+    yui_table_wire(table, t, {persist_id: USERS_TABLE_ID});
     table._ready = false;
     table.on("tableBuilt", function() {
         table._ready = true;
@@ -740,11 +745,11 @@ function create_roles_table(gobj)
         placeholder:      t("no roles in this store"),
         columnDefaults:   {headerHozAlign: "left", resizable: true},
         /*  The standard table, as the users one.  */
-        ...yui_table_paging(),
+        ...yui_table_paging({persist_id: ROLES_TABLE_ID}),
         columns:          yui_table_filters(make_role_columns(gobj)),
         initialSort:      [{column: "id", dir: "asc"}]
     });
-    yui_table_wire(table, t);
+    yui_table_wire(table, t, {persist_id: ROLES_TABLE_ID});
     table._ready = false;
     table.on("tableBuilt", function() {
         table._ready = true;

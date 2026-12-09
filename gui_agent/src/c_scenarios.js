@@ -79,6 +79,10 @@ import {validate_scenario, cc_lacks_command} from "./monitor_helpers.js";
  ***************************************************************/
 const GCLASS_NAME = "C_SCENARIOS";
 
+/*  The name under which the table keeps its rows per page (gobj-ui
+ *  yui_table_standard.js), in the browser.  */
+const TABLE_ID = "scenarios";
+
 /*  Marker of this tab's requests on the shared link.  */
 const PURPOSE = "scenarios_list";
 
@@ -376,11 +380,11 @@ function create_table(gobj)
         columnDefaults:   {headerHozAlign: "left", resizable: true},
         /*  The standard table: a filter on every column of data, the
          *  paginator always, every scenario loaded.  */
-        ...yui_table_paging(),
+        ...yui_table_paging({persist_id: TABLE_ID}),
         columns:          yui_table_filters(make_columns(gobj)),
         initialSort:      [{column: "id", dir: "asc"}]
     });
-    yui_table_wire(table, t);
+    yui_table_wire(table, t, {persist_id: TABLE_ID});
     table._ready = false;
     table.on("tableBuilt", function() {
         table._ready = true;

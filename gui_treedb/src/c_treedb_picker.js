@@ -79,6 +79,10 @@ import {TabulatorFull as Tabulator} from "tabulator-tables";
  ***************************************************************/
 const GCLASS_NAME = "C_TREEDB_PICKER";
 
+/*  The name under which the table keeps its rows per page (gobj-ui
+ *  yui_table_standard.js), in the browser.  */
+const TABLE_ID = "treedb_picker";
+
 
 /***************************************************************
  *              Attrs
@@ -595,14 +599,14 @@ function create_table(gobj)
         columnDefaults:        {headerHozAlign: "left", resizable: false},
         /*  The standard table: the filter of each column of data, the
          *  paginator always, every connection loaded.  */
-        ...yui_table_paging(),
+        ...yui_table_paging({persist_id: TABLE_ID}),
         columns:               yui_table_filters(make_columns(gobj)),
         dataTree:              true,
         dataTreeStartExpanded: false,
         dataTreeElementColumn: "name",
         dataTreeChildField:    "_children"
     });
-    yui_table_wire(table, t);
+    yui_table_wire(table, t, {persist_id: TABLE_ID});
     table._ready = false;
     table.on("tableBuilt", function() {
         table._ready = true;

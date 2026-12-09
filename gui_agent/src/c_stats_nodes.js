@@ -98,6 +98,10 @@ import {
  ***************************************************************/
 const GCLASS_NAME = "C_STATS_NODES";
 
+/*  The name under which the table keeps its rows per page (gobj-ui
+ *  yui_table_standard.js), in the browser.  */
+const TABLE_ID = "stats_nodes";
+
 /*  Marker of the per-yuno treedb probe, kept apart from this picker's own
  *  list-yunos ("statnodes") and from the Schemas tab's discovery
  *  ("treedbs"): the link re-publishes every answer to every panel.  */
@@ -861,7 +865,7 @@ function create_table(gobj)
         columnDefaults:        {headerHozAlign: "left", resizable: true},
         /*  The standard table: a filter on every column of data, the
          *  paginator always, every node loaded.  */
-        ...yui_table_paging(),
+        ...yui_table_paging({persist_id: TABLE_ID}),
         columns:               yui_table_filters(make_columns(gobj)),
         dataTree:              true,
         dataTreeStartExpanded: false,
@@ -873,7 +877,7 @@ function create_table(gobj)
     };
 
     let table = new Tabulator(`#${priv.table_id}`, settings);
-    yui_table_wire(table, t);
+    yui_table_wire(table, t, {persist_id: TABLE_ID});
     /*  The header box is about what is SHOWN, and a header filter changes
      *  that with no event of ours. `renderComplete` comes after the table
      *  holds the rows it kept.  */

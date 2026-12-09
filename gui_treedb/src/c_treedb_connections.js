@@ -106,6 +106,10 @@ import {
  ***************************************************************/
 const GCLASS_NAME = "C_TREEDB_CONNECTIONS";
 
+/*  The name under which the table keeps its rows per page (gobj-ui
+ *  yui_table_standard.js), in the browser.  */
+const TABLE_ID = "connections";
+
 /*  What an exported connections file says it is. A file that does not say so
  *  is still accepted if it carries a `connections` list (or IS one) — an
  *  operator hand-writing the list is a legitimate way in — but the marker is
@@ -1053,12 +1057,12 @@ function create_table(gobj)
         columnDefaults: {headerHozAlign: "left", resizable: true},
         /*  The standard table: a filter on every column of data, the
          *  paginator always, every connection loaded.  */
-        ...yui_table_paging(),
+        ...yui_table_paging({persist_id: TABLE_ID}),
         columns:        yui_table_filters(make_columns(gobj))
     };
 
     let table = new Tabulator($div, settings);
-    yui_table_wire(table, t);
+    yui_table_wire(table, t, {persist_id: TABLE_ID});
     /*  The header box covers the rows the filters leave, and a header
      *  filter changes them with no event of ours. `renderComplete` and not
      *  `dataFiltered`: the latter runs inside the filter, before the table

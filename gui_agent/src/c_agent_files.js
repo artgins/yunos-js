@@ -103,6 +103,10 @@ import {
  *              Constants
  ***************************************************************/
 const GCLASS_NAME = "C_AGENT_FILES";
+
+/*  The name under which the table keeps its rows per page (gobj-ui
+ *  yui_table_standard.js), in the browser.  */
+const TABLE_ID = "agent_files";
 const PURPOSE = "files";
 const REQUEST_TIMEOUT_MS = 30000;   // one answer of the node
 const FILE_CHUNK = 8388608;         // read-file-chunk gives 8 MiB at most
@@ -461,10 +465,10 @@ function create_table(gobj)
         columnDefaults:   {headerHozAlign: "left", resizable: true},
         /*  The standard table: a filter on every column of data, the
          *  paginator always, every entry of the directory loaded.  */
-        ...yui_table_paging(),
+        ...yui_table_paging({persist_id: TABLE_ID}),
         columns:          yui_table_filters(make_columns(gobj)),
     });
-    yui_table_wire(table, t);
+    yui_table_wire(table, t, {persist_id: TABLE_ID});
     table._ready = false;
     table.on("tableBuilt", function() {
         table._ready = true;

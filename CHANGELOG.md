@@ -6,6 +6,20 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.7.4, gui_treedb 1.5.7 + gobj-ui ^7.33.3 (2026-12-09)
+
+- Each table with a paginator keeps its rows per page, in the browser, with gobj-ui
+  7.33.3 (`yui_table_paging({persist_id})` and `yui_table_wire(table, t, {persist_id})`).
+  The table opens at the size that the reader picked last time. Opening a table writes
+  nothing, so a later change of a default still reaches every browser.
+- gui_agent: Nodes (`nodes`), the tree of Stats (`stats_nodes`), Scenarios
+  (`scenarios`), Files (`agent_files`), Users (`users`), Roles (`roles`) and the table of
+  an answer in the Console (`console`, one size for every answer).
+- gui_treedb: the picker (`treedb_picker`), Connections (`connections`), and the two
+  tables of a timeranger2 topic, which page from the backend: the Keys picker
+  (`tranger_keys`) and the Rows cards (`tranger_rows`, one size for every card). The
+  treedb editor of gobj-ui kept its size already, for each topic.
+
 ## gui_agent 1.7.3 (2026-12-08)
 
 - gui_agent: in the tables whose cells wrap (Users, Scenarios, and the picker of nodes of

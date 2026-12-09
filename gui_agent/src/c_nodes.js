@@ -107,6 +107,10 @@ import {
  *              Constants
  ***************************************************************/
 const GCLASS_NAME = "C_NODES";
+
+/*  The name under which the table keeps its rows per page (gobj-ui
+ *  yui_table_standard.js), in the browser.  */
+const TABLE_ID = "nodes";
 const RECORD_PURPOSE = "node_record";    /*  the tag of the fetch of a node's card  */
 
 
@@ -606,7 +610,7 @@ function create_table(gobj)
         columnDefaults: {headerHozAlign: "left", resizable: true},
         /*  The standard table: a filter on every column of data, the
          *  paginator always, every node loaded.  */
-        ...yui_table_paging(),
+        ...yui_table_paging({persist_id: TABLE_ID}),
         columns:     yui_table_filters(make_columns(gobj)),
         /*  Default order: by host, alphabetically -- a list of nodes is
          *  looked through by NAME. The version still sorts from its
@@ -616,7 +620,7 @@ function create_table(gobj)
     };
 
     let table = new Tabulator(`#${priv.table_id}`, settings);
-    yui_table_wire(table, t);
+    yui_table_wire(table, t, {persist_id: TABLE_ID});
     table._ready = false;
     table.on("tableBuilt", function() {
         table._ready = true;

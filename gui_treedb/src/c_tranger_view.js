@@ -120,6 +120,10 @@ import {yui_toolbar, yui_toolbar_icon} from "@yuneta/gobj-ui/src/yui_toolbar.js"
 import {epoch_to_ms, infer_period} from "@yuneta/gobj-ui/src/yui_time.js";
 import {text_node, text_title_formatter} from "@yuneta/gobj-ui/src/yui_text.js";
 import {yui_csv_downloader} from "@yuneta/gobj-ui/src/yui_csv.js";
+import {
+    yui_table_restore_page_size,
+    yui_table_keep_page_size,
+} from "@yuneta/gobj-ui/src/yui_table_standard.js";
 
 import {keep_header_filters_named} from "./tabulator_filter_names.js";
 import {
@@ -179,6 +183,12 @@ export const C_TRANGER_VIEW_ERROR_I18N_KEYS = [
 
 /*  Records per page in a Rows card (Tabulator's paginationSize).  */
 const PAGE_SIZE = 100;
+
+/*  The names under which the Keys picker and the Rows cards keep their
+ *  rows per page (gobj-ui yui_table_standard.js), in the browser. One
+ *  size for every Rows card.  */
+const KEYS_TABLE_ID = "tranger_keys";
+const ROWS_TABLE_ID = "tranger_rows";
 
 /*  A card's key when it follows the WHOLE topic instead of one key: what
  *  `open-rt` takes as "every key" (an empty key; a Rows card asks
@@ -1418,7 +1428,7 @@ function open_keys_picker(gobj)
      *  with a hundred thousand keys made that a transfer of the whole index and
      *  a sort of it on the main thread. The backend does it (list-keys with
      *  rkey / order / desc / from / limit) and the browser holds one page.  */
-    let picker = new Tabulator($tbl, {
+    let picker = new Tabulator($tbl, yui_table_restore_page_size({
         ...yui_tabulator_lang(t),   /*  Tabulator's own chrome (paginator) too  */
         height:         mobile ? "min(60vh, 460px)" : "100%",
         index:          "key",     /*  row identity: updateData() finds by it  */
@@ -1453,7 +1463,8 @@ function open_keys_picker(gobj)
          *  scrolling inside a modal. The action buttons go icon-only there
          *  (their labels are is-hidden-mobile), hence the narrower column.  */
         columns: picker_columns(gobj, mobile)
-    });
+    }, KEYS_TABLE_ID));
+    yui_table_keep_page_size(picker, KEYS_TABLE_ID);
     /*  Its `key` filter box, and again on every language change  */
     keep_header_filters_named(picker);
     priv.picker_tbl = picker;
@@ -3177,7 +3188,7 @@ function mount_rows_table(gobj, card, $table)
      *  persisted, and EV_ON_OPEN re-arms it.  */
     arm_iterator(gobj, card);
 
-    let table = new Tabulator($table, {
+    let table = new Tabulator($table, yui_table_restore_page_size({
         ...yui_tabulator_lang(t),
         height:         CARD_TABLE_HEIGHT,
         layout:         "fitDataFill",
@@ -3199,7 +3210,8 @@ function mount_rows_table(gobj, card, $table)
          *  counts inside one key): its columns sort, over the loaded page.  */
         autoColumnsDefinitions: (defs) =>
             tune_columns(defs, card, card.key === ALL_KEYS)
-    });
+    }, ROWS_TABLE_ID));
+    yui_table_keep_page_size(table, ROWS_TABLE_ID);
     /*  Tabulator's header-filter boxes carry no name of any kind, and
      *  autoColumns builds them again with every page.  */
     keep_header_filters_named(table);
