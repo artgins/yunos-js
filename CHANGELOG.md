@@ -6,6 +6,13 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_treedb 1.5.8: maplibre-gl 6.22.0 (2026-12-10)
+
+- gui_treedb takes maplibre-gl `^6.22.0`, the peer of gobj-ui, with gobj-js `^7.33.0`,
+  vite `^8.4.2` and jsdom `^31.1.0`. Only the dependencies change. gui_treedb draws no
+  map, so its bundle carries no maplibre worker. Tests 335/335. Deployed to
+  `artgins.ytreedb.com`.
+
 ## gui_agent 1.7.4, gui_treedb 1.5.7 + gobj-ui ^7.33.3 (2026-12-09)
 
 - Each table with a paginator keeps its rows per page, in the browser, with gobj-ui
