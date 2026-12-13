@@ -467,6 +467,7 @@ const en = {
         "encoded in base64": "Encoded in base64",
         "carried as a gbuffer": "Carried as a gbuffer",
         "drawn as a table": "Drawn as a table",
+        "a version, sorted part by part (7.32.4 before 7.32.11)": "A version, sorted part by part (7.32.4 before 7.32.11)",
         "back": "Back",
         "diagram": "Diagram",
         "orphans": "Orphans",

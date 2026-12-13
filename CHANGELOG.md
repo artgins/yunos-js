@@ -6,6 +6,15 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.7.5, gui_treedb 1.5.9 + gobj-ui ^7.34.0 (2026-12-13)
+
+- With gobj-ui 7.34.0, a treedb table sorts its id in natural order (`d2` before `d10`), and
+  a column with the new flag `version` sorts part by part (`7.32.4-1` before `7.32.11-1`).
+  gobj-js 7.34.1 comes with it, in the lockfiles.
+- gui_agent: the schema editor offers the flag `version`. Its text is in English and Spanish.
+- Tests: gui_agent 715/715, gui_treedb 335/335. Deployed to `artgins.yunetacontrol.com`,
+  `artgins.yunetacontrol.ovh` and `artgins.ytreedb.com`.
+
 ## gui_treedb 1.5.8: maplibre-gl 6.22.0 (2026-12-10)
 
 - gui_treedb takes maplibre-gl `^6.22.0`, the peer of gobj-ui, with gobj-js `^7.33.0`,

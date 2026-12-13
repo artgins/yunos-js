@@ -471,6 +471,7 @@ const es = {
         "encoded in base64": "Codificado en base64",
         "carried as a gbuffer": "Se transporta como gbuffer",
         "drawn as a table": "Se dibuja como una tabla",
+        "a version, sorted part by part (7.32.4 before 7.32.11)": "Una versión, ordenada por partes (7.32.4 antes que 7.32.11)",
         "back": "Atrás",
         "diagram": "Diagrama",
         "orphans": "Huérfanos",
