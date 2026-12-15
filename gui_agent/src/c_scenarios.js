@@ -53,6 +53,7 @@ import i18next, {t} from "i18next";
 
 import {fmt_date_time} from "@yuneta/gobj-ui/src/yui_date_text.js";
 import {yui_shell_of, yui_shell_navigate} from "@yuneta/gobj-ui/src/c_yui_shell.js";
+import {yui_shell_show_modal} from "@yuneta/gobj-ui/src/shell_modals.js";
 import {yui_tabulator_lang, yui_tabulator_relocalize} from "@yuneta/gobj-ui/src/yui_tabulator_i18n.js";
 import {yui_toolbar, yui_toolbar_icon} from "@yuneta/gobj-ui/src/yui_toolbar.js";
 import {
@@ -123,6 +124,7 @@ function mt_create(gobj)
     let priv = gobj.priv;
     priv.table_id = `scenarios_table_${gobj_name(gobj)}`;
     priv.docs = {};         /*  scenario id -> the document the control center keeps  */
+    priv.detail_modal = null;   /*  the popup of a scenario's content, while it is open  */
     priv.rows = [];
     priv.error = "";        /*  the comment of the last failed read  */
     priv.visible = true;    /*  the shell hides a keep_alive tab with is-hidden  */
@@ -335,11 +337,15 @@ function build_dom(gobj)
 
 function make_columns(gobj)
 {
+    /*  The name opens the scenario; the rest of the row shows what it
+     *  holds (rowClick). The one watched is underlined.  */
     function id_formatter(cell)
     {
         let r = cell.getData();
-        let cls = r.id === watched_id(gobj) ? " has-text-link" : "";
-        return `<span class="SCENARIOS_NAME has-text-weight-semibold${cls}">${esc(r.id)}</span>`;
+        let cls = r.id === watched_id(gobj) ? " SCENARIOS_NAME--watched" : "";
+        return `<a class="SCENARIOS_NAME has-text-link has-text-weight-semibold${cls}" role="button" tabindex="0"` +
+            ` title="${esc(t("scenario open"))}" data-i18n-title="scenario open"` +
+            ` aria-label="${esc(t("scenario open"))}" data-i18n-aria-label="scenario open">${esc(r.id)}</a>`;
     }
     function time_formatter(cell)
     {
@@ -349,11 +355,11 @@ function make_columns(gobj)
             (r.updated_by ? ` <span class="has-text-grey">${esc(r.updated_by)}</span>` : "") + `</span>`;
     }
     return [
+        /*  One line each: a long description is cut, and read whole in
+         *  the popup of its row  */
         {title: t("scenario"), field: "id", widthGrow: 2, minWidth: 150,
-            sorter: "alphanum", variableHeight: true, cssClass: "SCENARIOS_CELL_WRAP",
-            formatter: id_formatter},
+            sorter: "alphanum", formatter: id_formatter},
         {title: t("description"), field: "description", widthGrow: 3, minWidth: 150,
-            variableHeight: true, cssClass: "SCENARIOS_CELL_WRAP",
             formatter: (cell) => esc(cell.getValue() || "")},
         {title: t("group"), field: "group", widthGrow: 1, minWidth: 150,
             formatter: (cell) => esc(cell.getValue() || "")},
@@ -395,8 +401,18 @@ function create_table(gobj)
     });
     table.on("rowClick", function(e, row) {
         let r = row.getData();
-        if(r && r.id) {
-            gobj_send_event(gobj, "EV_OPEN_SCENARIO", {scenario_id: r.id}, gobj);
+        if(!r || !r.id) {
+            return;
+        }
+        let on_name = e && e.target && e.target.closest && e.target.closest(".SCENARIOS_NAME");
+        gobj_send_event(gobj, on_name ? "EV_OPEN_SCENARIO" : "EV_SHOW_SCENARIO", {scenario_id: r.id}, gobj);
+    });
+    /*  The name is a control: Enter or Space opens it too  */
+    gobj.priv.$tablewrap.addEventListener("keydown", (e) => {
+        let $name = e.target && e.target.closest && e.target.closest(".SCENARIOS_NAME");
+        if($name && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            gobj_send_event(gobj, "EV_OPEN_SCENARIO", {scenario_id: $name.textContent}, gobj);
         }
     });
     gobj_write_attr(gobj, "tabulator", table);
@@ -634,12 +650,92 @@ function ac_open_scenario(gobj, event, kw, src)
         return -1;
     }
     agent_config_set_monitor(config, {scenario: r.scenario, source: "saved"});
+    close_detail(gobj);
     /*  The scenario is IN the route: the link can be sent to somebody.  */
     let shell = yui_shell_of(gobj);
     if(shell) {
         yui_shell_navigate(shell, `${LIVE_ROUTE}/${encodeURIComponent(r.scenario.id)}`);
     }
     return 0;
+}
+
+/***************************************************************
+ *  The rest of a row: what the scenario holds, in a popup, with the
+ *  button that opens it.
+ ***************************************************************/
+function ac_show_scenario(gobj, event, kw, src)
+{
+    let priv = gobj.priv;
+    let doc = priv.docs[kw.scenario_id];
+    if(!doc) {
+        log_error(`${gobj_short_name(gobj)}: EV_SHOW_SCENARIO of no scenario shown: '${kw.scenario_id}'`);
+        return -1;
+    }
+    let shell = yui_shell_of(gobj);
+    if(!shell) {
+        log_error(`${gobj_short_name(gobj)}: no shell to show the scenario`);
+        return -1;
+    }
+    close_detail(gobj);
+    priv.detail_modal = yui_shell_show_modal(shell, scenario_detail(gobj, doc), {
+        dialog: true, wide: true, logical_class: "SCENARIO_DETAIL_DIALOG",
+        title: "scenario", title_prefix: doc.id, t: t
+    });
+    return 0;
+}
+
+function close_detail(gobj)
+{
+    let priv = gobj.priv;
+    if(priv.detail_modal) {
+        priv.detail_modal.close();
+        priv.detail_modal = null;
+    }
+}
+
+/*  The content of a scenario, as text: every value is the scenario's data  */
+function scenario_detail(gobj, doc)
+{
+    let row = (th, value) => ["tr", {}, [th, ["td", {class: "SCENARIO_DETAIL_VALUE"}, value]]];
+    let when = (at, by) => `${fmt_time(at)}${by ? ` ${by}` : ""}`;
+    let yunos = (Array.isArray(doc.yunos) ? doc.yunos : []).map((y) =>
+        ["li", {}, `${y.key || y.id} · ${y.label || ""} ${y.id || ""}${y.node ? ` @ ${y.node}` : ""}`]);
+    let links = (Array.isArray(doc.links) ? doc.links : []).map((l) => `${l[0]} → ${l[1]}`).join(", ");
+    let actions = Object.keys(doc.actions || {}).map((a) =>
+        `${a} (${Array.isArray(doc.actions[a]) ? doc.actions[a].length : 0})`).join(", ");
+    let runs = Array.isArray(doc.runs) && doc.runs.length && typeof doc.runs[0].size === "number"
+        ? String(doc.runs[0].size) : "0";
+    let rows = [
+        row(["th", {i18n: "description"}, t("description")], doc.description || ""),
+        row(["th", {i18n: "group"}, t("group")], doc.group || ""),
+        row(["th", {i18n: "scenario node"}, t("scenario node")], doc.node || doc.agent_url || ""),
+        row(["th", {i18n: "yunos"}, t("yunos")], [["ul", {class: "SCENARIO_DETAIL_YUNOS"}, yunos]]),
+        row(["th", {i18n: "scenario links"}, t("scenario links")], links),
+        row(["th", {i18n: "scenario actions"}, t("scenario actions")], actions),
+        row(["th", {i18n: "scenario max run"}, t("scenario max run")],
+            typeof doc.max_run === "number" && doc.max_run > 0 ? `${doc.max_run} s` : "–"),
+        row(["th", {i18n: "runs"}, t("runs")], runs),
+        row(["th", {i18n: "created"}, t("created")], when(doc.created_at, doc.created_by)),
+        row(["th", {i18n: "updated"}, t("updated")], when(doc.updated_at, doc.updated_by))
+    ];
+    let $open = createElement2(
+        ["button", {class: "SCENARIO_DETAIL_OPEN button is-primary", type: "button",
+                    title: t("scenario open"), "data-i18n-title": "scenario open",
+                    "aria-label": t("scenario open"), "data-i18n-aria-label": "scenario open"}, [
+            ["span", {class: "icon"}, [yui_toolbar_icon("yi-heart-pulse")]],
+            ["span", {i18n: "scenario open"}, t("scenario open")]
+        ], {click: () => gobj_send_event(gobj, "EV_OPEN_SCENARIO", {scenario_id: doc.id}, gobj)}]
+    );
+    return createElement2(
+        ["div", {class: "SCENARIO_DETAIL box"}, [
+            ["div", {class: "table-container"}, [
+                ["table", {class: "SCENARIO_DETAIL_TABLE table is-fullwidth is-narrow is-size-7"}, [
+                    ["tbody", {}, rows]
+                ]]
+            ]],
+            ["div", {class: "SCENARIO_DETAIL_BUTTONS buttons is-right"}, [$open]]
+        ]]
+    );
 }
 
 function ac_search(gobj, event, kw, src)
@@ -712,12 +808,14 @@ function create_gclass(gclass_name)
          *  meanwhile opens the scenario as the last list had it.  */
         ["ST_LOADING", [
             ["EV_ON_CLOSE",         ac_on_close,        null],
-            ["EV_OPEN_SCENARIO",    ac_open_scenario,   null]
+            ["EV_OPEN_SCENARIO",    ac_open_scenario,   null],
+            ["EV_SHOW_SCENARIO",    ac_show_scenario,   null]
         ].concat(always)],
         ["ST_READY", [
             ["EV_ON_CLOSE",         ac_on_close,        null],
             ["EV_REFRESH",          ac_refresh,         null],
-            ["EV_OPEN_SCENARIO",    ac_open_scenario,   null]
+            ["EV_OPEN_SCENARIO",    ac_open_scenario,   null],
+            ["EV_SHOW_SCENARIO",    ac_show_scenario,   null]
         ].concat(always)],
         ["ST_UNSUPPORTED", [
             ["EV_ON_CLOSE",         ac_on_close,        null],
@@ -737,6 +835,7 @@ function create_gclass(gclass_name)
         ["EV_LANGUAGE_CHANGED",         0],
         ["EV_REFRESH",                  0],
         ["EV_OPEN_SCENARIO",            0],
+        ["EV_SHOW_SCENARIO",            0],
         ["EV_SEARCH",                   0],
         ["EV_VISIBILITY",               0]
     ];

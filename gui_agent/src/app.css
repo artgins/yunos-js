@@ -105,12 +105,19 @@
     overflow-wrap: anywhere;
 }
 
-/*  The scenarios list wraps its long names instead of cutting them.  */
-.SCENARIOS_TABLE .tabulator-cell.SCENARIOS_CELL_WRAP {
-    white-space: normal;
-    text-overflow: clip;
-    line-height: 1.25;
+/*  The scenarios list: one line a row; the name is the link that opens
+ *  the scenario, underlined for the one watched. The popup of a row
+ *  shows its whole content.  */
+.SCENARIOS_TABLE .SCENARIOS_NAME--watched {
+    text-decoration: underline;
+}
+.SCENARIO_DETAIL .SCENARIO_DETAIL_VALUE {
+    white-space: pre-wrap;
     overflow-wrap: anywhere;
+}
+.SCENARIO_DETAIL .SCENARIO_DETAIL_YUNOS {
+    margin: 0;
+    list-style: none;
 }
 
 /* ====================================================================

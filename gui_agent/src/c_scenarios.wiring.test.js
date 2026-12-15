@@ -340,6 +340,34 @@ describe("the list of the control center's scenarios", () => {
         expect(errors()).toEqual([]);
     });
 
+    test("a row shows what the scenario holds in a popup, and its name opens it", () => {
+        const list = new_list();
+        answer(list, find("scenarios").pop(), {data: [
+            Object.assign({}, SAVED, {runs: [{size: 3}], max_run: 1200, updated_at: 1790000000, updated_by: "ana"})
+        ]});
+        /*  The name is the link, and every row is one line  */
+        const cols = gobj_read_attr(list, "tabulator").options.columns;
+        const idcol = cols.find((c) => c.field === "id");
+        expect(idcol.formatter({getData: () => ({id: "stress"})})).toMatch(/class="SCENARIOS_NAME[^"]*"[^>]*data-i18n-aria-label="scenario open"/);
+        expect(cols.some((c) => c.variableHeight)).toBe(false);
+
+        modals.length = 0;
+        gobj_send_event(list, "EV_SHOW_SCENARIO", {scenario_id: "stress"}, list);
+        expect(modals.length).toBe(1);
+        expect(modals[0].opts.title_prefix).toBe("stress");
+        const $c = modals[0].$content;
+        expect($c.classList.contains("SCENARIO_DETAIL")).toBe(true);
+        expect($c.textContent).toContain("sim -> gate");
+        expect($c.textContent).toContain("sim → gate");
+        expect($c.textContent).toContain("1200 s");
+        /*  Its button opens it, and the popup goes  */
+        $c.querySelector(".SCENARIO_DETAIL_OPEN").click();
+        expect(modals[0].closed).toBe(true);
+        expect(agent_config_get_monitor(config).scenario.id).toBe("stress");
+        expect(navigated.pop()).toBe("/scenarios/live/stress");
+        expect(errors()).toEqual([]);
+    });
+
     test("shown again, it reads the list again: the runs counted may have moved", () => {
         const list = new_list();
         answer(list, find("scenarios")[0], {data: [Object.assign({}, SAVED, {runs: [{size: 1}]})]});

@@ -6,6 +6,17 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.7.8: the list of scenarios, one line a row, and a popup with the content (2026-12-15)
+
+- Every row of the list of scenarios is one line high. A long description was wrapped and made its
+  row many lines high; now it is cut, and read whole in the popup of the row.
+- A click on the name of a scenario opens it in the live view, as before. The name is a control:
+  Enter or Space opens it too. The scenario watched is underlined.
+- A click on the rest of the row opens a popup with what the scenario holds: description, group,
+  node, yunos, links, actions, the stop by itself (`max_run`), runs, created and updated. Its
+  button opens the scenario.
+- Tests: gui_agent 718/718 (new: the popup of a row, and its button).
+
 ## gui_agent 1.7.7: the live view can hide the disabled yunos (2026-12-15)
 
 - A scenario of a bench keeps the yunos of every run, and the ones of the run that is not going
