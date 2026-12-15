@@ -278,7 +278,12 @@ commands of its actions. The control center keeps them
 the same ones. The workspace (`/scenarios`) has three fixed tabs:
 
 - **Scenarios** (`C_SCENARIOS`, `/scenarios/list`): the ones the control
-  center keeps (`scenarios`). A click on one opens it in the live view. A
+  center keeps (`scenarios`). Each row is one line high, and a long
+  description is cut. A click on the name of a scenario opens it in the live
+  view. The name is a control: Enter or Space opens it too, and the scenario
+  watched is underlined. A click on the rest of the row opens a popup with
+  what the scenario holds (description, group, node, yunos, links, actions,
+  `max_run`, runs, created and updated), and its button opens it (1.7.8). A
   control center older than 7.25.14 answers "command not available", and the
   tab says it keeps none.
 - **Yunos** (`C_STATS_NODES`, `/scenarios/yunos`): the nodes→yunos tree.
@@ -312,6 +317,22 @@ where it came from (`monitor_source`: `saved` in the control center,
 `selection` of the tree, or `local` to this browser). The list, the tree and
 the live view's editor all change it by writing it there
 (`EV_MONITOR_SCENARIO_CHANGED`), and the live view shows whatever is written.
+These two attributes are persistent: they live in the `localStorage` of the
+site, key `persistent-attrs-C_AGENT_CONFIG^agent_config`. So the browser
+shows the last scenario opened even when the control center no longer keeps
+it (it was deleted there, or the control center moved to another machine).
+When the control center answers *"scenario not found"* for the scenario shown
+as its own, the view keeps it as what it is, a copy in this browser, and says
+so in the status line. The url stops naming it, and saving it puts it back in
+the control center (1.7.6).
+
+**Hide the disabled yunos** (1.7.7). A scenario of a bench keeps the yunos of
+every test, and the ones of the test that is not running are disabled on their
+node. The eye button of the toolbar hides them: a yuno that its agent reports
+as disabled has no card, in the graph and in the cards, and the graph is laid
+out with the links of the yunos shown. A yuno that is enabled again is drawn
+again at the next reading of the states. The choice is a setting of this
+browser (`monitor_hide_disabled`), for every scenario.
 
 A scenario, as the control center keeps it and as the editor writes it:
 
