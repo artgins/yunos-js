@@ -896,6 +896,7 @@ const en = {
         "monitor refresh": "Reading interval",
         "monitor window": "History window",
         "monitor clear history": "Clear the history",
+        "monitor hide disabled": "Hide the disabled yunos",
         "monitor scenario": "Scenario",
         "monitor scenario json": "Scenario, as JSON",
         "monitor scenario help": "id names the scenario (no blanks). Where the yunos are: node, through the control center (a node per yuno if they are on several), or agent_url, one agent reached directly (its wss:// port 1993). Then the yunos, by the id the agent gives them (key names one when two nodes carry the same id). links says where the messages go, left to right, and Propose links reads them from the yunos' configs while monitoring; rate says which direction is the throughput of a yuno in the chart: rx (default) or tx. actions: start, pause, resume, stop and report, each a list of steps {yuno, service, command}. view.mode: graph or cards. Save keeps it in the control center.",

@@ -905,6 +905,7 @@ const es = {
         "monitor refresh": "Intervalo de lectura",
         "monitor window": "Ventana del histórico",
         "monitor clear history": "Borrar el histórico",
+        "monitor hide disabled": "Ocultar los yunos deshabilitados",
         "monitor scenario": "Escenario",
         "monitor scenario json": "Escenario, en JSON",
         "monitor scenario help": "id nombra el escenario (sin espacios). Dónde están los yunos: node, a través del control center (un node por yuno si están en varios), o agent_url, un agente al que se va directo (su puerto wss:// 1993). Luego los yunos, por el id que les da el agente (key les pone nombre cuando dos nodos tienen el mismo id). links dice adónde van los mensajes, de izquierda a derecha, y Proponer enlaces los lee de las configs de los yunos mientras se monitoriza; rate dice qué dirección es el caudal de un yuno en la gráfica: rx (por defecto) o tx. actions: start, pause, resume, stop y report, cada una una lista de pasos {yuno, service, command}. view.mode: graph o cards. Guardar lo deja en el control center.",

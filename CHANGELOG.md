@@ -6,6 +6,18 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.7.7: the live view can hide the disabled yunos (2026-12-15)
+
+- A scenario of a bench keeps the yunos of every run, and the ones of the run that is not going
+  are disabled on their node. The live view has a new button, "Hide the disabled yunos": with it
+  on, a yuno that its agent reports as disabled has no card, in the graph and in the cards, and
+  the graph is laid out with the links of the yunos shown. A yuno that is enabled again is drawn
+  again at the next reading of the states. A yuno whose state is not known yet is drawn.
+- The choice is a setting of this browser (`monitor_hide_disabled`), for every scenario.
+- The keys of the toolbar buttons are published (`C_AGENT_MONITOR_TOOL_I18N_KEYS`) and their
+  place is marked: 7 more keys leave the list of the unseen ones.
+- Tests: gui_agent 717/717 (new: the disabled yunos hidden and drawn again).
+
 ## gui_agent 1.7.6: a scenario the control center does not keep is not shown as its own (2026-12-15)
 
 - The browser keeps the last scenario that the live view opened, and where it came from. A

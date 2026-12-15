@@ -464,6 +464,14 @@ export const C_AGENT_MONITOR_REFUSED_I18N_KEYS = [
     "monitor control refused paused", "monitor control refused stopped"
 ];
 
+/*  The buttons of the toolbar and of the editor, tool_button(): its key
+ *  names the button (title, aria-label) and, with a label, says it.  */
+export const C_AGENT_MONITOR_TOOL_I18N_KEYS = [
+    "cancel", "monitor clear history", "monitor connect", "monitor disconnect",
+    "monitor hide disabled", "monitor propose links", "monitor scenario",
+    "scenario action answers", "scenario delete", "scenario new", "scenario runs"
+];
+
 /*  The errors of the status line, set_error(): its key, translated where
  *  the status is drawn. A link that fails passes on its own error_code
  *  instead (C_MONITOR_LINK's).  */
@@ -497,6 +505,8 @@ let PRIVATE_DATA = {
     scenario:       null,   /*  validated scenario, or null  */
     source:         "local", /*  where it comes from: local | saved | selection  */
     view_mode:      "graph", /*  graph | cards: the scenario's, switchable here  */
+    hide_disabled:  false,  /*  the yunos disabled on their node are not drawn (a setting of this browser)  */
+    hidden_keys:    "",     /*  the keys not drawn when the graph and the cards were built  */
     cc_scenarios:   null,   /*  the control center keeps scenarios: true / false / null (not known)  */
     cc_run:         null,   /*  a run of the control center in flight: {control, phase}  */
     stats_cards:    {},     /*  yuno key -> element refs of its card in cards mode  */
@@ -592,6 +602,7 @@ function mt_create(gobj)
     gobj_write_attr(gobj, "config_svc", config);
 
     let settings = config ? agent_config_get_monitor(config) : {scenario: null, source: "local"};
+    priv.hide_disabled = settings.hide_disabled === true;
     if(settings.scenario) {
         let r = validate_scenario(settings.scenario);
         if(r.ok) {
@@ -741,15 +752,66 @@ function tool_button(cls, icon, key, event, gobj, with_label)
 {
     let children = [["span", {class: "icon"}, [["i", {class: icon}]]]];
     if(with_label) {
-        children.push(["span", {class: "is-hidden-mobile", i18n: key}, t(key)]);
+        children.push(["span", {class: "is-hidden-mobile", i18n: /* i18n: C_AGENT_MONITOR_TOOL_I18N_KEYS */ key},
+            t(/* i18n: C_AGENT_MONITOR_TOOL_I18N_KEYS */ key)]);
     }
     return createElement2(
         ["button", {class: `${cls} button`, type: "button",
-                    title: t(key), "data-i18n-title": key,
-                    "aria-label": t(key), "data-i18n-aria-label": key},
+                    title: t(/* i18n: C_AGENT_MONITOR_TOOL_I18N_KEYS */ key),
+                    "data-i18n-title": /* i18n: C_AGENT_MONITOR_TOOL_I18N_KEYS */ key,
+                    "aria-label": t(/* i18n: C_AGENT_MONITOR_TOOL_I18N_KEYS */ key),
+                    "data-i18n-aria-label": /* i18n: C_AGENT_MONITOR_TOOL_I18N_KEYS */ key},
             children,
             {click: () => gobj_send_event(gobj, event, {}, gobj)}]
     );
+}
+
+/***************************************************************
+ *  The yunos disabled on their node, not drawn (hide_disabled): a
+ *  scenario keeps the yunos of every run of a bench, and the ones
+ *  of the run that is not going are disabled. A yuno whose state is
+ *  not known yet is drawn.
+ ***************************************************************/
+function is_hidden(gobj, y)
+{
+    let priv = gobj.priv;
+    let m = priv.model[y.key];
+    return priv.hide_disabled && !!m && m.run === "disabled";
+}
+
+function shown_yunos(gobj)
+{
+    let priv = gobj.priv;
+    return priv.scenario ? priv.scenario.yunos.filter((y) => !is_hidden(gobj, y)) : [];
+}
+
+function hidden_keys(gobj)
+{
+    let priv = gobj.priv;
+    return priv.scenario ? priv.scenario.yunos.filter((y) => is_hidden(gobj, y)).map((y) => y.key).join(",") : "";
+}
+
+/*  The states read changed which yunos are hidden: laid out again, once,
+ *  on the next turn (not in the middle of a paint)  */
+function relayout_if_hidden_changed(gobj)
+{
+    let priv = gobj.priv;
+    if(hidden_keys(gobj) !== priv.hidden_keys && !priv.relayout_posted) {
+        priv.relayout_posted = true;
+        gobj_post_event(gobj, "EV_RELAYOUT", {}, gobj);
+    }
+}
+
+/*  The button says whether the disabled yunos are hidden  */
+function paint_hide_disabled(gobj)
+{
+    let priv = gobj.priv;
+    if(!priv.$hide_disabled) {
+        return;
+    }
+    priv.$hide_disabled.setAttribute("aria-pressed", priv.hide_disabled ? "true" : "false");
+    priv.$hide_disabled.classList.toggle("is-info", priv.hide_disabled);
+    priv.$hide_disabled.classList.toggle("is-selected", priv.hide_disabled);
 }
 
 function tool_select(cls, key, choices, unit, value, event, gobj)
@@ -800,6 +862,9 @@ function build_dom(gobj)
         MONITOR_WINDOW_CHOICES, "unit minutes short", settings.window, "EV_SET_WINDOW", gobj);
     priv.$clear = tool_button("MONITOR_CLEAR", "yi-broom", "monitor clear history",
         "EV_CLEAR_HISTORY", gobj, false);
+    priv.$hide_disabled = tool_button("MONITOR_HIDE_DISABLED", "yi-eye-slash", "monitor hide disabled",
+        "EV_TOGGLE_HIDE_DISABLED", gobj, false);
+    paint_hide_disabled(gobj);
     priv.$edit = tool_button("MONITOR_EDIT", "yi-pen", "monitor scenario",
         "EV_EDIT_SCENARIO", gobj, true);
     priv.$new = tool_button("MONITOR_NEW", "yi-plus", "scenario new",
@@ -829,6 +894,7 @@ function build_dom(gobj)
                 ["div", {class: "select"}, [priv.$mode]],
                 ["div", {class: "select"}, [priv.$refresh]],
                 ["div", {class: "select"}, [priv.$window]],
+                priv.$hide_disabled,
                 priv.$clear,
                 priv.$edit,
                 priv.$new,
@@ -1223,8 +1289,11 @@ function build_graph(gobj)
     if(!priv.scenario) {
         return;
     }
-    let ids = priv.scenario.yunos.map((y) => y.key);
-    let emitters = only_emitters(ids, priv.scenario.links);
+    let shown = shown_yunos(gobj);
+    priv.hidden_keys = hidden_keys(gobj);
+    let ids = shown.map((y) => y.key);
+    let links = priv.scenario.links.filter((l) => ids.indexOf(l[0]) >= 0 && ids.indexOf(l[1]) >= 0);
+    let emitters = only_emitters(ids, links);
     let heights = {};
     for(let id of ids) {
         let missing = (emitters.indexOf(id) >= 0 ? 1 : 0) + (priv.has_queue[id] ? 0 : 1);
@@ -1233,7 +1302,7 @@ function build_graph(gobj)
             heights[id] += SWITCH_ROW_EXTRA;
         }
     }
-    let g = layout_graph(ids, priv.scenario.links, {card_w: CARD_W, card_h: CARD_H, heights: heights});
+    let g = layout_graph(ids, links, {card_w: CARD_W, card_h: CARD_H, heights: heights});
 
     let $canvas = createElement2(["div", {class: "MONITOR_GRAPH_CANVAS",
         style: `width:${g.width}px; height:${g.height}px;`}, [], {
@@ -1303,7 +1372,7 @@ function build_graph(gobj)
     }
     $canvas.appendChild(svg);
 
-    for(let y of priv.scenario.yunos) {
+    for(let y of shown) {
         let pos = g.nodes[y.key];
         let $dot = createElement2(["span", {class: "MONITOR_NODE_STATE"}, ""]);
         let $cpu = createElement2(["span", {class: "MONITOR_NODE_CPU_VALUE is-family-monospace"}, ""]);
@@ -2560,7 +2629,7 @@ function build_cards(gobj)
     if(!priv.scenario) {
         return;
     }
-    for(let y of priv.scenario.yunos) {
+    for(let y of shown_yunos(gobj)) {
         let $state = createElement2(["span", {class: "MONITOR_CARD_STATE tag"}, ""]);
         let $paused = createElement2(["span", {class: "MONITOR_CARD_PAUSED tag is-warning is-light",
             i18n: "monitor readings paused"}, t("monitor readings paused")]);
@@ -3484,6 +3553,7 @@ function ac_mt_command_answer(gobj, event, kw, src)
             priv.model[y.key].run = yuno_run_state(by_id[y.id]);
             paint_card(gobj, y.key);
         }
+        relayout_if_hidden_changed(gobj);
         return 0;
     }
     if(kind === "config") {
@@ -3983,6 +4053,21 @@ function ac_show_output(gobj, event, kw, src)
     return 0;
 }
 
+function ac_toggle_hide_disabled(gobj, event, kw, src)
+{
+    let priv = gobj.priv;
+    priv.hide_disabled = !priv.hide_disabled;
+    let config = gobj_read_attr(gobj, "config_svc");
+    if(config) {
+        agent_config_set_monitor(config, {hide_disabled: priv.hide_disabled});
+    }
+    paint_hide_disabled(gobj);
+    build_graph(gobj);
+    build_cards(gobj);
+    paint_all_cards(gobj);
+    return 0;
+}
+
 function ac_set_view_mode(gobj, event, kw, src)
 {
     let priv = gobj.priv;
@@ -4059,6 +4144,7 @@ function ac_relayout(gobj, event, kw, src)
     let priv = gobj.priv;
     priv.relayout_posted = false;
     build_graph(gobj);
+    build_cards(gobj);
     paint_all_cards(gobj);
     gobj_start_charts(gobj);    /*  a yuno with a queue has its series  */
     return 0;
@@ -4357,6 +4443,7 @@ function create_gclass(gclass_name)
         ["EV_SHOW_RUNS",            ac_show_runs,           null],
         ["EV_SHOW_OUTPUT",          ac_show_output,         null],
         ["EV_SET_VIEW_MODE",        ac_set_view_mode,       null],
+        ["EV_TOGGLE_HIDE_DISABLED", ac_toggle_hide_disabled, null],
         ["EV_MONITOR_SCENARIO_CHANGED", ac_scenario_changed, null],
         /*  the control center's answers come in any state (cc_answer);
          *  a reading's only matters while monitoring  */
@@ -4446,6 +4533,7 @@ function create_gclass(gclass_name)
         ["EV_SHOW_RUNS",            0],
         ["EV_SHOW_OUTPUT",          0],
         ["EV_SET_VIEW_MODE",        0],
+        ["EV_TOGGLE_HIDE_DISABLED", 0],
         ["EV_TOGGLE_LIVE",          0],
         ["EV_READ_ONCE",            0],
         ["EV_OPEN_YUNO_TREE",       0],

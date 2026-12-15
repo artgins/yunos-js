@@ -54,6 +54,7 @@ SDATA(data_type_t.DTP_JSON,     "active_tabs",  sdata_flag_t.SDF_PERSIST, "{}", 
 SDATA(data_type_t.DTP_JSON,     "cmd_history",  sdata_flag_t.SDF_PERSIST, "[]",    "Global console command history: [cmd,...] most-recent first (shared by all nodes)"),
 SDATA(data_type_t.DTP_DICT,     "monitor_scenario", sdata_flag_t.SDF_PERSIST, "{}", "Scenarios: the scenario watched (see monitor_helpers.js), {} = none yet"),
 SDATA(data_type_t.DTP_STRING,   "monitor_source", sdata_flag_t.SDF_PERSIST, "local", "Scenarios: where the scenario watched comes from: local (this browser) | saved (the control center's) | selection (the yunos ticked in the tree)"),
+SDATA(data_type_t.DTP_BOOLEAN,  "monitor_hide_disabled", sdata_flag_t.SDF_PERSIST, false, "Scenarios: the yunos disabled on their node are not drawn"),
 SDATA(data_type_t.DTP_INTEGER,  "monitor_refresh", sdata_flag_t.SDF_PERSIST, 2,    "Monitor: seconds between two readings of the yunos"),
 SDATA(data_type_t.DTP_INTEGER,  "monitor_window", sdata_flag_t.SDF_PERSIST, 15,    "Monitor: minutes of history kept in the charts"),
 SDATA(data_type_t.DTP_JSON,     "cc_permissions", 0,                      null,  "What the user may do in the control center (`my-permissions` of this session), null = not known"),
@@ -211,7 +212,8 @@ function agent_config_get_monitor(gobj)
         scenario: (scenario && Array.isArray(scenario.yunos)) ? scenario : null,
         source:   MONITOR_SOURCES.indexOf(source) >= 0 ? source : "local",
         refresh:  MONITOR_REFRESH_CHOICES.indexOf(refresh) >= 0 ? refresh : 2,
-        window:   MONITOR_WINDOW_CHOICES.indexOf(window_min) >= 0 ? window_min : 15
+        window:   MONITOR_WINDOW_CHOICES.indexOf(window_min) >= 0 ? window_min : 15,
+        hide_disabled: gobj_read_attr(gobj, "monitor_hide_disabled") === true
     };
 }
 
@@ -240,6 +242,10 @@ function agent_config_set_monitor(gobj, patch)
     if(patch && patch.window !== undefined) {
         gobj_write_attr(gobj, "monitor_window", parseInt(patch.window, 10));
         names.push("monitor_window");
+    }
+    if(patch && patch.hide_disabled !== undefined) {
+        gobj_write_attr(gobj, "monitor_hide_disabled", patch.hide_disabled === true);
+        names.push("monitor_hide_disabled");
     }
     if(names.length) {
         gobj_save_persistent_attrs(gobj, names);

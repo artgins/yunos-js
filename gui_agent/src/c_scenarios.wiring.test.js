@@ -630,6 +630,49 @@ describe("the live view of a scenario the control center keeps", () => {
         expect(errors()).toEqual([]);
     });
 
+    test("the disabled yunos can be hidden: their cards and links go, and come back when enabled", async () => {
+        /*  A bench keeps the yunos of every run: the ones of the run that
+         *  is not going are disabled on their node  */
+        const CHAIN = JSON.parse(JSON.stringify(SAVED));
+        CHAIN.yunos.push({key: "events", id: "7501"});
+        CHAIN.links.push(["gate", "events"]);
+        const mon = new_monitor();
+        const direct = Object.assign({}, CHAIN, {agent_url: "wss://agent.example.com:1993"});
+        delete direct.node;
+        agent_config_set_monitor(config, {scenario: validate_scenario(direct).scenario, source: "local"});
+        gobj_send_event(mon, "EV_ON_OPEN", {}, mlink);
+        const $button = mon.priv.$hide_disabled;
+        expect($button.getAttribute("aria-pressed")).toBe("false");
+        expect($button.getAttribute("data-i18n-aria-label")).toBe("monitor hide disabled");
+        expect($button.getAttribute("data-i18n-title")).toBe("monitor hide disabled");
+
+        sent.length = 0;
+        gobj_send_event(mon, "EV_READ_ONCE", {key: "gate"}, mon);
+        answer(mon, sent[0], {data: [{id: "7601", yuno_disabled: true}]});
+        expect(mon.priv.model.gate.run).toBe("disabled");
+        /*  Shown while the mode is off  */
+        expect(Object.keys(mon.priv.cards).sort()).toEqual(["events", "gate", "sim"]);
+
+        gobj_send_event(mon, "EV_TOGGLE_HIDE_DISABLED", {}, mon);
+        expect($button.getAttribute("aria-pressed")).toBe("true");
+        expect(agent_config_get_monitor(config).hide_disabled).toBe(true);
+        expect(Object.keys(mon.priv.cards).sort()).toEqual(["events", "sim"]);
+        expect(Object.keys(mon.priv.stats_cards).sort()).toEqual(["events", "sim"]);
+        expect(mon.priv.edge_labels).toEqual([]);   /*  both links went with the gate  */
+
+        /*  Enabled on its node: drawn again on the next turn, with its links  */
+        sent.length = 0;
+        gobj_send_event(mon, "EV_READ_ONCE", {key: "gate"}, mon);
+        answer(mon, sent[0], {data: [{id: "7601", yuno_running: true, yuno_playing: true}]});
+        await new Promise((r) => setTimeout(r, 0));
+        expect(Object.keys(mon.priv.cards).sort()).toEqual(["events", "gate", "sim"]);
+        expect(mon.priv.edge_labels.map((e) => `${e.from}>${e.to}`).sort()).toEqual(["gate>events", "sim>gate"]);
+
+        gobj_send_event(mon, "EV_TOGGLE_HIDE_DISABLED", {}, mon);
+        expect(agent_config_get_monitor(config).hide_disabled).toBe(false);
+        expect(errors()).toEqual([]);
+    });
+
     test("a click on a card highlights it, the cards linked to it and their links", () => {
         const CHAIN = JSON.parse(JSON.stringify(SAVED));
         CHAIN.yunos.push({key: "events", id: "7501"});
