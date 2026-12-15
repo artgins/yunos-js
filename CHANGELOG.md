@@ -6,6 +6,19 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.7.6: a scenario the control center does not keep is not shown as its own (2026-12-15)
+
+- The browser keeps the last scenario that the live view opened, and where it came from. A
+  scenario of a control center that no longer has it (deleted there, or a control center moved
+  to another machine) stayed on the view as "In the control center", with the list of the
+  control center empty and the watch answering "scenario not found" on every renewal.
+- Now, when the control center answers that it does not keep the scenario shown as one of its
+  own, the view keeps it as what it is, a copy in this browser ("In this browser"). It says so
+  in the status line, and the url stops naming it. Saving it puts it back in the control center.
+- The errors of the status line are published (`C_AGENT_MONITOR_ERROR_I18N_KEYS`) and their
+  place is marked, so `validate-locales` sees them: 5 keys leave the list of the unseen ones.
+- Tests: gui_agent 716/716 (new: a scenario the control center does not keep).
+
 ## gui_agent 1.7.5, gui_treedb 1.5.9 + gobj-ui ^7.34.0 (2026-12-13)
 
 - With gobj-ui 7.34.0, a treedb table sorts its id in natural order (`d2` before `d10`), and

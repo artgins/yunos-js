@@ -1088,6 +1088,7 @@ const en = {
         "scenario not deleted": "The scenario was not deleted:",
         "scenario runs not read": "The runs could not be read:",
         "scenario not opened": "The scenario could not be opened:",
+        "scenario not in control center": "The control center does not keep this scenario: the copy of this browser is shown. Save it to keep it in the control center:",
         "scenario run ok": "Done",
         "scenario run failed": "Failed",
         "scenario run when": "When",

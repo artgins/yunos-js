@@ -1097,6 +1097,7 @@ const es = {
         "scenario not deleted": "El escenario no se ha borrado:",
         "scenario runs not read": "No se han podido leer las ejecuciones:",
         "scenario not opened": "No se ha podido abrir el scenario:",
+        "scenario not in control center": "El control center no guarda este escenario: se muestra la copia de este navegador. Guárdalo para dejarlo en el control center:",
         "scenario run ok": "Hecho",
         "scenario run failed": "Falló",
         "scenario run when": "Cuándo",

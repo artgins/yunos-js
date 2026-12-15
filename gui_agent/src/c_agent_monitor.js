@@ -464,6 +464,15 @@ export const C_AGENT_MONITOR_REFUSED_I18N_KEYS = [
     "monitor control refused paused", "monitor control refused stopped"
 ];
 
+/*  The errors of the status line, set_error(): its key, translated where
+ *  the status is drawn. A link that fails passes on its own error_code
+ *  instead (C_MONITOR_LINK's).  */
+export const C_AGENT_MONITOR_ERROR_I18N_KEYS = [
+    "monitor cannot reach the agent", "monitor no answer", "not connected to an agent",
+    "scenario kept in this browser", "scenario not deleted", "scenario not in control center",
+    "scenario not opened", "scenario runs not read"
+];
+
 /*  Where the scenario watched comes from, `scenario source ${source}`: one
  *  per MONITOR_SOURCES of c_agent_config.js, the same rule.  */
 export const C_AGENT_MONITOR_SOURCE_I18N_KEYS = [
@@ -1760,8 +1769,8 @@ function render_status(gobj)
     let $et = priv.$error.querySelector(".MONITOR_ERROR_TEXT");
     let $ed = priv.$error.querySelector(".MONITOR_ERROR_DETAIL");
     if(priv.error) {
-        $et.setAttribute("data-i18n", priv.error.key);
-        $et.textContent = t(priv.error.key);
+        $et.setAttribute("data-i18n", /* i18n: C_AGENT_MONITOR_ERROR_I18N_KEYS */ priv.error.key);
+        $et.textContent = t(/* i18n: C_AGENT_MONITOR_ERROR_I18N_KEYS */ priv.error.key);
         $ed.textContent = priv.error.detail ? ` ${priv.error.detail}` : "";
     } else {
         $et.removeAttribute("data-i18n");
@@ -1952,6 +1961,37 @@ function set_error(gobj, key, detail, from_reading)
 {
     gobj.priv.error = key ? {key: key, detail: detail || "", reading: !!from_reading} : null;
     render_status(gobj);
+}
+
+/***************************************************************
+ *  The control center answered that it does not keep `scenario_id`,
+ *  and the view shows it as one of its scenarios: deleted there, or
+ *  never there (the browser keeps the last scenario opened, and a
+ *  control center moved to another machine does not have it). It
+ *  stays on the view as what it is now, a copy in this browser, and
+ *  the view says so: saving it puts it back in the control center.
+ *  FALSE if the scenario shown is not that one.
+ ***************************************************************/
+function scenario_not_in_control_center(gobj, scenario_id)
+{
+    let priv = gobj.priv;
+    if(!priv.scenario || priv.source !== "saved" || priv.scenario.id !== scenario_id) {
+        return false;
+    }
+    log_warning(`${gobj_short_name(gobj)}: the control center does not keep the scenario ` +
+        `'${scenario_id}' shown as one of its own: shown as kept in this browser`);
+    let config = gobj_read_attr(gobj, "config_svc");
+    if(config) {
+        agent_config_set_monitor(config, {scenario: priv.scenario, source: "local"});
+    }
+    set_error(gobj, "scenario not in control center", scenario_id);
+    return true;
+}
+
+/*  Does a comment of the control center say it has no such scenario?  */
+function says_scenario_not_found(comment)
+{
+    return /scenario not found/.test(String(comment || ""));
 }
 
 /*  A reading answered: an error that only a reading had set is over.  */
@@ -3463,6 +3503,10 @@ function ac_mt_command_answer(gobj, event, kw, src)
                 priv.cc_watch = false;
             }
             watch_node(gobj, node);
+            return 0;
+        }
+        if(failed && a.ack && a.command === "watch-scenario" && says_scenario_not_found(kw.comment) &&
+                priv.scenario && scenario_not_in_control_center(gobj, priv.scenario.id)) {
             return 0;
         }
         if(failed && a.ack) {

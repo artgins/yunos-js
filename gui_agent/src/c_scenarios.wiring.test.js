@@ -487,6 +487,27 @@ describe("the live view of a scenario the control center keeps", () => {
         expect(errors()).toEqual([]);
     });
 
+    test("one the control center does not keep stays as the copy of this browser, and says so", () => {
+        /*  The browser keeps the last scenario opened as the control
+         *  center's, and a route that names it asks nothing: the watch is
+         *  what finds that the control center no longer has it (deleted
+         *  there, or a control center moved to another machine)  */
+        const mon = new_monitor();
+        gobj_publish_event(test_shell.shell, "EV_ROUTE_CHANGED",
+            {route: "/scenarios/live/stress", base: "/scenarios/live", subpath: "stress"});
+        answer(mon, find("scenarios").pop(), {data: [SAVED]});
+        expect(mon.priv.source).toBe("saved");
+        navigated.length = 0;
+        answer(mon, find("watch-scenario").pop(), {result: -1, comment: "controlcenter^x: scenario not found: 'stress'"});
+        expect(mon.priv.scenario.id).toBe("stress");
+        expect(mon.priv.source).toBe("local");
+        expect(mon.priv.error.key).toBe("scenario not in control center");
+        expect(mon.priv.error.detail).toBe("stress");
+        /*  The url no longer names it: it is not the control center's  */
+        expect(navigated.length > 0 && navigated.every((r) => r === "/scenarios/live")).toBe(true);
+        expect(errors()).toEqual([]);
+    });
+
     test("a gate's queue comes from its queue_service: watched, on the card and in its own chart", () => {
         const QS = JSON.parse(JSON.stringify(SAVED));
         QS.yunos[1].queue_service = "__output_side__";
