@@ -25,8 +25,11 @@
  *      ended_on_server false) brings the login screen back saying so,
  *      with the cause, re-translated on a language switch.
  *
- *      Driven through the real C_APP, C_AGENT_LINK, C_AGENT_CONFIG and
- *      C_MONITOR_LINK; the transport, the login and the shell are doubles.
+ *      A user who may not command the agents gets no shell: the session
+ *      ends on the next turn, and the login screen says why.
+ *
+ *      Driven through the real C_APP, C_AGENT_LINK and C_AGENT_CONFIG; the
+ *      transport, the login and the shell are doubles.
  *
  *          Copyright (c) 2026, ArtGins.
  *          All Rights Reserved.
@@ -74,7 +77,6 @@ const {
 const {register_c_agent_config, agent_config_set_permissions, agent_config_may} =
     await import("./c_agent_config.js");
 const {register_c_agent_link} = await import("./c_agent_link.js");
-const {register_c_monitor_link} = await import("./c_monitor_link.js");
 const {register_c_app} = await import("./c_app.js");
 
 const logged = [];
@@ -105,7 +107,6 @@ beforeAll(() => {
     register_c_timer();
     register_c_agent_config();
     register_c_agent_link();
-    register_c_monitor_link();
     register_c_app();
 
     gclass_create("C_TEST_YUNO", [], [["ST_IDLE", []]], {}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
@@ -430,7 +431,6 @@ describe("an answer of a node named like one of the control center", () => {
         const shell = gobj_create("shell_perms", "C_TEST_SHELL", {}, yuno);
         gobj_start(shell);
         app.priv.shell = shell;
-        app.priv.viewer = false;
         agent_config_set_permissions(config, {"command-agent": true, "list-agents": true});
         const live = {"node-a": true};
         app.priv.live_hosts = live;
@@ -442,7 +442,6 @@ describe("an answer of a node named like one of the control center", () => {
             __md_iev__: {command_stack: [{command: "my-permissions", kw: {}}], cc_answered_by: by_a}
         }, iev);
         expect(agent_config_may(config, "command-agent")).toBe(true);
-        expect(app.priv.viewer).toBe(false);
         expect(app.priv.shell).toBe(shell);
 
         gobj_send_event(link, "EV_MT_COMMAND_ANSWER", {
@@ -461,5 +460,56 @@ describe("an answer of a node named like one of the control center", () => {
         expect(app.priv.shell).toBe(shell);
         expect(errors().filter((m) => /NOT DEFINED/.test(m))).toEqual([]);
         app.priv.shell = null;
+    });
+});
+
+/*  Every workspace talks to the agents through `command-agent`, and the
+ *  one that did not, Scenarios, left gui_agent in 1.8.0 for the deploy
+ *  center. Up to 1.7.12 such a user got a shell of Scenarios only.  */
+describe("a user who may not command the agents", () => {
+
+    test("gets no shell: the session ends on the next turn, and the login screen says why", async () => {
+        const {default: i18next} = await import("i18next");
+        const {en} = await import("./locales/en.js");
+        const {es} = await import("./locales/es.js");
+        await i18next.init({lng: "en", resources: {en, es}});
+        const {app, link} = app_in_session();
+        if(app.priv.login_ui) {
+            app.priv.login_ui.unmount();    /*  what an earlier test left  */
+            app.priv.login_ui = null;
+        }
+        if(!gobj_is_running(link)) {
+            gobj_start(link);               /*  ...and the link it stopped  */
+        }
+        const iev = gobj_read_attr(link, "iev");
+        gobj_change_state(iev, "ST_SESSION");
+        app.priv.shell = null;
+        const before = login_screens.length;
+
+        gobj_send_event(link, "EV_MT_COMMAND_ANSWER", {
+            result: 0, comment: "", data: {"command-agent": false, "list-agents": true},
+            __md_iev__: {command_stack: [{command: "my-permissions", kw: {}}]}
+        }, iev);
+        expect(app.priv.shell).toBe(null);
+        expect(heard).toEqual([]);
+        expect(login_screens.length).toBe(before);
+
+        vi.advanceTimersToNextTimer();
+        expect(heard).toEqual(["EV_DO_LOGOUT"]);
+        expect(app.priv.shell).toBe(null);
+        expect(gobj_is_running(link)).toBe(false);
+        expect(login_screens.length).toBe(before + 1);
+        const screen = login_screens[login_screens.length - 1];
+        expect(screen.error()).toBe(`${en.translation["login failed"]}: ` +
+            `${en.translation["your user may not command the agents"]}`);
+        await i18next.changeLanguage("es");
+        expect(screen.error()).toBe(`${es.translation["login failed"]}: ` +
+            `${es.translation["your user may not command the agents"]}`);
+        await i18next.changeLanguage("en");
+        expect(logged.filter((l) => l.level === "warning" &&
+            l.msg.includes("may not command the agents")).length).toBe(1);
+        expect(errors().filter((m) => /NOT DEFINED/.test(m))).toEqual([]);
+        app.priv.login_ui.unmount();
+        app.priv.login_ui = null;
     });
 });

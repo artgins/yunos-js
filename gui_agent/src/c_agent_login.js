@@ -42,8 +42,8 @@ const GCLASS_NAME = "C_AGENT_LOGIN";
 
 /*
  *  A BFF call that never answers must not hang the login or the session:
- *  every call to the BFF (/auth/login, /auth/refresh, /auth/logout, and
- *  the monitor's /auth/token) is aborted after this, headers AND body,
+ *  every call to the BFF (/auth/login, /auth/refresh, /auth/logout) is
+ *  aborted after this, headers AND body,
  *  and ends as a call that failed. Without it a stalled /auth/refresh
  *  never resolved, so the refresh timer was never re-armed and the
  *  session drifted to expiry with nothing retrying.
@@ -264,8 +264,7 @@ function bff_base(gobj)
  *  `data` is {error} when the body is not json or did not come in time
  *  (bff_error_code() names each case), and `retry_after` is the
  *  Retry-After header as it came ("" when none, or none readable: a
- *  cross-origin answer shows it only when the server exposes it). Also
- *  used by C_MONITOR_LINK for /auth/token.
+ *  cross-origin answer shows it only when the server exposes it).
  ***************************************************************/
 export function post_bff(gobj, segment, body)
 {

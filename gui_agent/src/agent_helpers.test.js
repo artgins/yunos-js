@@ -16,7 +16,6 @@ import { describe, test, expect } from "vitest";
 import app_config from "./app_config.json";
 import {
     cc_may,
-    viewer_shell_config,
     agent22_shell_config,
     session_shell_config,
     AGENT_YUNO_ID,
@@ -521,58 +520,20 @@ describe("agent_endpoint_of_cert", () => {
 describe("cc_may", () => {
     test("not known: everything is offered", () => {
         expect(cc_may(null, "command-agent")).toBe(true);
-        expect(cc_may(undefined, "run-scenarios", "x")).toBe(true);
+        expect(cc_may(undefined, "list-agents")).toBe(true);
     });
-    test("true, false, or the scenarios it is granted for", () => {
+    test("only true grants it: false, absent, or granted for a list only, does not", () => {
         const perms = {"command-agent": false, "list-agents": true, "read-scenarios": ["a", "b"]};
         expect(cc_may(perms, "list-agents")).toBe(true);
         expect(cc_may(perms, "command-agent")).toBe(false);
-        expect(cc_may(perms, "read-scenarios", "a")).toBe(true);
-        expect(cc_may(perms, "read-scenarios", "c")).toBe(false);
-        /*  granted for some only: not without one named  */
         expect(cc_may(perms, "read-scenarios")).toBe(false);
-        expect(cc_may(perms, "write-scenarios", "a")).toBe(false);
-    });
-});
-
-describe("viewer_shell_config", () => {
-    const c = viewer_shell_config(app_config);
-    test("Scenarios only, without the tree of yunos", () => {
-        expect(c.menu.primary.items.map((it) => it.id)).toEqual(["scenarios"]);
-        expect(c.menu.primary.items[0].submenu.items.map((it) => it.id)).toEqual(["list", "live"]);
-        expect(c.shell.stages.main.default_route).toBe("/scenarios/list");
-        expect(Object.keys(c.shell.routes)).toEqual(["/preferences"]);
-    });
-    test("the brand goes to a route of the viewer's shell, not to Commands", () => {
-        let brand = c.toolbar.items.find((it) => it.id === "brand");
-        expect(brand.action).toEqual({type: "navigate", route: "/scenarios/list"});
-        /*  and every other navigate of the toolbar too  */
-        let routes = [];
-        let walk = (items) => {
-            for(let it of items || []) {
-                if(it.action && it.action.type === "navigate") {
-                    routes.push(it.action.route);
-                }
-                if(it.action && it.action.items) {
-                    walk(it.action.items);
-                }
-            }
-        };
-        walk(c.toolbar.items);
-        for(let r of routes) {
-            expect(["scenarios", "preferences"]).toContain(r.split("/")[1]);
-        }
-    });
-    test("a copy: the app's config is untouched", () => {
-        expect(app_config.toolbar.items.find((it) => it.id === "brand").action.route).toBe("/commands/nodes");
-        expect(app_config.menu.primary.items.length).toBe(6);
-        expect(app_config.shell.stages.main.default_route).toBe("/commands/node");
+        expect(cc_may(perms, "write-scenarios")).toBe(false);
     });
 });
 
 describe("agent22_shell_config: the plane of yuneta_agent22", () => {
     const c = agent22_shell_config(app_config);
-    test("Commands, Terminal and Files: no Schemas, Users or Scenarios", () => {
+    test("Commands, Terminal and Files: no Schemas or Users", () => {
         expect(c.menu.primary.items.map((it) => it.id)).toEqual(["commands", "terminal", "files"]);
         expect(c.shell.stages.main.default_route).toBe("/commands/node");
         expect(Object.keys(c.shell.routes).sort())
@@ -603,7 +564,7 @@ describe("agent22_shell_config: the plane of yuneta_agent22", () => {
         }
     });
     test("a copy: the app's config is untouched", () => {
-        expect(app_config.menu.primary.items.length).toBe(6);
+        expect(app_config.menu.primary.items.length).toBe(5);
         expect(Object.keys(app_config.shell.routes)).toContain("/users/node");
     });
 });
@@ -611,16 +572,16 @@ describe("agent22_shell_config: the plane of yuneta_agent22", () => {
 describe("session_shell_config: which shell a session gets", () => {
     const ids = (c) => c.menu.primary.items.map((it) => it.id);
     test("the agents plane: every workspace but Files", () => {
-        const c = session_shell_config(app_config, false, "agents");
-        expect(ids(c)).toEqual(["commands", "terminal", "schemas", "users", "scenarios"]);
+        const c = session_shell_config(app_config, "agents");
+        expect(ids(c)).toEqual(["commands", "terminal", "schemas", "users"]);
         expect(Object.keys(c.shell.routes)).not.toContain("/files/node");
     });
     test("the agent22 plane: Commands, Terminal and Files", () => {
-        expect(ids(session_shell_config(app_config, false, "agent22"))).toEqual(["commands", "terminal", "files"]);
+        expect(ids(session_shell_config(app_config, "agent22"))).toEqual(["commands", "terminal", "files"]);
     });
-    test("a viewer: Scenarios, on either plane (the agent22 one would leave nothing)", () => {
-        expect(ids(session_shell_config(app_config, true, "agents"))).toEqual(["scenarios"]);
-        expect(ids(session_shell_config(app_config, true, "agent22"))).toEqual(["scenarios"]);
+    test("no workspace of the Scenarios is left in the app", () => {
+        expect(app_config.menu.primary.items.map((it) => it.id)).not.toContain("scenarios");
+        expect(JSON.stringify(app_config)).not.toMatch(/C_SCENARIOS|C_AGENT_MONITOR/);
     });
 });
 

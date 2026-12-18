@@ -12,11 +12,11 @@
  *           mt_start find the session already open, and only once the
  *           control center has said what the user may do there
  *           (`my-permissions`, kept in C_AGENT_CONFIG): a user who may not
- *           command the agents gets a shell of Scenarios only
- *           (viewer_shell_config), and the agent22 plane (a control
- *           center of yuneta_agent22s, deploy_info().plane) one of
- *           Commands and Terminal only (agent22_shell_config). Tears it
- *           down on logout.
+ *           command the agents gets no shell, the session ends and the
+ *           login screen says why (NOT_AN_OPERATOR), and the agent22
+ *           plane (a control center of yuneta_agent22s,
+ *           deploy_info().plane) gets one of Commands, Terminal and Files
+ *           (agent22_shell_config). Tears it down on logout.
  *        4. Owns the app chrome the shell publishes: avatar initials,
  *           theme toggle, language toggle, logout.
  *
@@ -99,6 +99,12 @@ import {AUTH_ERROR_I18N_KEYS, agent_login_is_logged_in} from "./c_agent_login.js
  ***************************************************************/
 const GCLASS_NAME = "C_APP";
 
+/*  The error_code of a session that ends because the user may not
+ *  command the agents (no `command-agent` in `my-permissions`): every
+ *  workspace talks to them through that command. It is also the key the
+ *  login screen shows.  */
+const NOT_AN_OPERATOR = "your user may not command the agents";
+
 /*  The single C_APP instance, so module helpers (app_set_theme, called
  *  from the Preferences page) can reach the shell to repaint chrome. */
 let __app_gobj__ = null;
@@ -119,7 +125,6 @@ let PRIVATE_DATA = {
     shell:          null,
     login_ui:       null,
     link:           null,
-    monitor_link:   null,
     live_hosts:     {},     /*  set of node ids currently in list-agents  */
     nak_recovering: false,  /*  a NAK is being recovered via silent refresh  */
     /*  Last route visited INSIDE each node tab, keyed "<ws>|<id>".  A tab
@@ -129,7 +134,6 @@ let PRIVATE_DATA = {
     tab_routes:     {},
     last_tab_base:  "",     /*  base of the previous route, to tell entering a
                                 tab from walking up inside it  */
-    viewer:         false,  /*  the user may not command the agents: a shell of Scenarios only  */
 };
 
 let __gclass__ = null;
@@ -196,13 +200,6 @@ function mt_create(gobj)
     gobj_subscribe_event(link, "EV_MT_COMMAND_ANSWER", {}, gobj);
     /*  What the user may do changed in the control center: asked again  */
     gobj_subscribe_event(link, "EV_PERMISSIONS_CHANGED", {}, gobj);
-
-    /*  The Monitor's DIRECT link to one agent — child of the yuno too, and
-     *  only its view subscribes to it. Started with the session, emptied
-     *  and stopped when it ends (stop_monitor_link).  */
-    gobj.priv.monitor_link = gobj_create_service(
-        "monitor_link", "C_MONITOR_LINK", {}, gobj_yuno()
-    );
 }
 
 /***************************************************************
@@ -276,19 +273,6 @@ function show_login_screen(gobj)
 }
 
 /***************************************************************
- *  The session ended: drop the Monitor's link (back to its ST_IDLE,
- *  so the next session starts clean) and stop it.
- ***************************************************************/
-function stop_monitor_link(gobj)
-{
-    let mlink = gobj.priv.monitor_link;
-    if(mlink && gobj_is_running(mlink)) {
-        gobj_send_event(mlink, "EV_DISCONNECT", {}, gobj);
-        gobj_stop(mlink);
-    }
-}
-
-/***************************************************************
  *  True while the login service holds a session: not during a logout.
  ***************************************************************/
 function session_is_alive(gobj)
@@ -320,8 +304,7 @@ function build_shell(gobj)
      *  subscriber, and C_APP must not receive events it does not declare
      *  ("event NOT defined in state"). Subscribe ONLY to the chrome we
      *  act on: theme/language toggles and Sign Out. */
-    let config = session_shell_config(
-        gobj_read_attr(gobj, "config"), priv.viewer, deploy_info().plane);
+    let config = session_shell_config(gobj_read_attr(gobj, "config"), deploy_info().plane);
     let shell = gobj_create_pure_child("shell", "C_YUI_SHELL", {
         config:     config,
         use_hash:   gobj_read_attr(gobj, "use_hash")
@@ -401,11 +384,10 @@ function destroy_shell(gobj)
 /***************************************************************
  *      Per-node workspaces controller
  *
- *  Four workspaces of the primary rail are per node or per yuno --
- *  Commands, Terminal, Schemas, Users -- and the fifth, Scenarios, has
- *  fixed tabs of its own (app_config.json); preferences hang off the
- *  avatar menu. Each of the four owns a submenu = one FIXED
- *  node-picker tab (C_NODES, filtered by
+ *  Every workspace of the primary rail is per node or per yuno --
+ *  Commands, Terminal, Files, Schemas, Users; preferences hang off the
+ *  avatar menu. Each one owns a submenu = one FIXED node-picker tab
+ *  (C_NODES, or the C_STATS_NODES tree for a yuno, filtered by
  *  min_version) followed by one DYNAMIC, closable tab per node the
  *  operator selected in that picker. Selection lives per workspace in
  *  C_AGENT_CONFIG; the submenu is (re)built at runtime via
@@ -601,7 +583,7 @@ function rebuild_workspace_tabs(gobj, ws)
 {
     let priv = gobj.priv;
     if(!priv.shell || !WORKSPACES[ws] || (priv.shell_workspaces || []).indexOf(ws) < 0) {
-        return;     /*  not in this shell: a viewer's, the agent22 plane's  */
+        return;     /*  not in this shell: the agent22 plane's  */
     }
     let spec = WORKSPACES[ws];
     let config = gobj_find_service("agent_config", false);
@@ -751,19 +733,15 @@ function ac_login_accepted(gobj, event, kw, src)
     if(link && !gobj_is_running(link)) {
         gobj_start(link);
     }
-    let mlink = gobj.priv.monitor_link;
-    if(mlink && !gobj_is_running(mlink)) {
-        gobj_start(mlink);
-    }
     return 0;
 }
 
 /***************************************************************
  *  Control-center session open → ask what the user may do there
  *  (`my-permissions`); the shell is built with the answer, because a
- *  user who may not command the agents gets one of Scenarios only
- *  (viewer_shell_config). A shell already up (a reconnect) goes on at
- *  once; the answer refreshes the permissions the views ask.
+ *  user who may not command the agents gets none (NOT_AN_OPERATOR). A
+ *  shell already up (a reconnect) goes on at once; the answer
+ *  refreshes the permissions the views ask.
  *
  *  The CC identity-ack carries the authenticated username — this is
  *  the authoritative source (the BFF /auth/refresh used on F5 does
@@ -808,16 +786,19 @@ function permissions_answered(gobj, kw)
         perms = kw.data;
     }
     agent_config_set_permissions(config, perms);
-    let viewer = !agent_config_may(config, "command-agent");
+    if(!agent_config_may(config, "command-agent")) {
+        /*  Every workspace talks to the agents through `command-agent`:
+         *  the session ends, on the next turn (this runs inside the
+         *  link's publication, and ending the session stops the link).  */
+        log_warning(`${gobj_short_name(gobj)}: the user may not command the agents ` +
+            `(no command-agent in my-permissions): the session ends`);
+        gobj_post_event(gobj, "EV_SESSION_REFUSED", {
+            error_code: NOT_AN_OPERATOR,
+            error:      "no command-agent in my-permissions"
+        }, gobj);
+        return 0;
+    }
     if(!priv.shell) {
-        priv.viewer = viewer;
-        open_session(gobj);
-    } else if(viewer !== priv.viewer) {
-        /*  The shell is built for one or the other: built again  */
-        log_info(`${gobj_short_name(gobj)}: the user ${viewer ? "may not" : "may"} command ` +
-            `the agents now: the shell is built again`);
-        priv.viewer = viewer;
-        destroy_shell(gobj);
         open_session(gobj);
     }
     return 0;
@@ -939,6 +920,9 @@ function ac_on_open_error(gobj, event, kw, src)
 function denial_message(kw)
 {
     let code = (kw && kw.error_code) || "";
+    if(code === NOT_AN_OPERATOR) {
+        return t(NOT_AN_OPERATOR);
+    }
     if(AUTH_ERROR_I18N_KEYS.includes(code)) {
         return t(/* i18n: AUTH_ERROR_I18N_KEYS */ code);
     }
@@ -960,7 +944,6 @@ function ac_login_denied(gobj, event, kw, src)
     if(priv.link && gobj_is_running(priv.link)) {
         gobj_stop(priv.link);
     }
-    stop_monitor_link(gobj);
     show_login_screen(gobj);
     if(priv.login_ui) {
         const denial = {error_code: (kw && kw.error_code) || "", error: (kw && kw.error) || ""};
@@ -1104,7 +1087,6 @@ function ac_logout_done(gobj, event, kw, src)
     if(priv.link && gobj_is_running(priv.link)) {
         gobj_stop(priv.link);
     }
-    stop_monitor_link(gobj);
     show_login_screen(gobj);
     if(priv.login_ui && !(kw && kw.login_follows)) {
         priv.login_ui.set_busy(false);

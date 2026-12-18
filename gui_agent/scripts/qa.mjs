@@ -27,17 +27,13 @@
  *      nothing to what this SPA ships.
  *
  *      THE IDS OF THE INSTALLATION NEVER LIVE IN THE REPO EITHER: the
- *      node, yuno, treedb, scenario and role each check opens are the ones
+ *      node, yuno, treedb and role each check opens are the ones
  *      of the control center it runs against. They come from the
  *      environment or from `~/.yuneta/.qa-creds`, as KEY=value lines:
  *      QA_PW, QA_SCHEMA_NODE, QA_SCHEMA_YUNO, QA_SCHEMA_TREEDB,
  *      QA_SCHEMA_TOPICS (two topics of that treedb, comma separated),
- *      QA_HELD_SCENARIO, QA_ROLES_ROLE, QA_QUEUE_GATES (the gates of the
- *      held scenario, comma separated), QA_SWITCH_COUNT (its generators),
- *      QA_NODE_CODES (the 3-letter codes of its nodes, comma separated),
- *      QA_PERM_OFF and QA_PERM_ON (the shell commands of --check
- *      permlive, taken as written, quotes included), and QA_ROLES_NODE,
- *      QA_ROLES_YUNO, which have defaults. A list with no item that is not
+ *      QA_ROLES_ROLE, QA_FILES_NODE, and QA_ROLES_NODE, QA_ROLES_YUNO,
+ *      which have defaults. A list with no item that is not
  *      empty ("," or " , ") is not set. A check whose setting is not set
  *      fails before the browser is launched, naming it: nothing is opened
  *      and nobody signs in.
@@ -48,18 +44,9 @@
  *          node scripts/qa.mjs --url https://artgins.yunetacontrol.ovh
  *          node scripts/qa.mjs --no-login              # login screen only
  *          node scripts/qa.mjs --check schemaback      # the schema editor's ← = browser Back
- *          node scripts/qa.mjs --check gobjtree        # a card's gobj tree opens and draws its canvas
- *          node scripts/qa.mjs --check chartsheld      # a stopped scenario's charts hold (QA_HELD_SCENARIO)
- *          node scripts/qa.mjs --check controlhelp     # each control of a scenario says what it does
- *          node scripts/qa.mjs --check queues          # the gates' queues: on their cards and charted
- *          node scripts/qa.mjs --check focus           # a clicked card lights up with its links
- *          node scripts/qa.mjs --check livelayout      # charts beside the graph (or under it), series folded
- *          node scripts/qa.mjs --check controlstate    # the action buttons fit the scenario's state (read only)
- *          node scripts/qa.mjs --check switches        # every generator's card has its switch, nodes in 3 letters everywhere (read only)
  *          node scripts/qa.mjs --check roles           # the roles of a store: what each grants, its sheet
  *          node scripts/qa.mjs --check tablecols       # every column of the admin tables shown (also at 390x844)
  *          node scripts/qa.mjs --check roleswrite      # a role created, edited and deleted (leaves none)
- *          node scripts/qa.mjs --check permlive        # controls follow a role taken and given, no reload (QA_PERM_OFF, QA_PERM_ON)
  *          node scripts/qa.mjs --check noderecord      # the nodes table: host/uuid links, a node's card in a dialog
  *          node scripts/qa.mjs --url https://artgins.yunetacontrol.ovh --check files
  *                                                      # Files: a directory, a file shown, Up, F5 (QA_FILES_NODE)
@@ -71,18 +58,17 @@
  *      the deploy would serve. --viewport sets the window (default
  *      1440x900):
  *
- *          node scripts/qa.mjs --dist dist --viewport 1920x1080 --check livelayout
- *          node scripts/qa.mjs --dist dist --viewport 390x844 --check livelayout
+ *          node scripts/qa.mjs --dist dist --viewport 1920x1080 --check tablecols
+ *          node scripts/qa.mjs --dist dist --viewport 390x844 --check tablecols
  *
  *      Routes are hash routes of the shell, given without the '#':
  *
  *          node scripts/qa.mjs --route /commands/nodes --route /preferences
  *          node scripts/qa.mjs --route /terminal/nodes --route /schemas/nodes
  *
- *      The workspaces are /commands, /terminal, /schemas, /users and
- *      /scenarios; each has a picker at /<ws>/nodes (scenarios: /list,
- *      /yunos, /live) and its per-node tabs at
- *      /<ws>/node/<id>. Preferences is /preferences.
+ *      The workspaces are /commands, /terminal, /schemas and /users (and
+ *      /files on the .ovh plane); each has a picker at /<ws>/nodes and its
+ *      per-node tabs at /<ws>/node/<id>. Preferences is /preferences.
  *
  *      Output (one directory per run):
  *
@@ -188,8 +174,6 @@ function read_creds_file() {
  */
 const LIST_SETTINGS = {
     QA_SCHEMA_TOPICS: 2,
-    QA_QUEUE_GATES: 1,
-    QA_NODE_CODES: 1,
 };
 
 /*
@@ -400,164 +384,6 @@ async function check_schemaback(page, args, step, out_dir)
 }
 
 /*
- *  --check gobjtree: the gobj tree of a card opens and draws its canvas.
- *  0.29.106 named the tree window `<node>~<key>`; gobj-ui looked the
- *  canvas up with a selector built from that name, so every tree window
- *  logged "no canvas mount" and a `^` (`%5E`) made it fail to open --
- *  deployed twice, because nothing opened a tree on the deployed plane.
- *  It marks a running yuno in the Yunos tab (the SCHEMA_NODE /
- *  SCHEMA_YUNO of --check schemaback: what is marked lives in this run's
- *  own browser context, which ends with it), shows the live view as cards,
- *  opens the tree of the first card, and closes the window.
- */
-async function check_gobjtree(page, args, step, out_dir)
-{
-    const yuno_box = () => page.locator(".tabulator-row", {hasText: SCHEMA_YUNO})
-        .locator("input.STATNODES_SEL").first();
-    await page.evaluate(() => { window.location.hash = "#/scenarios/yunos"; });
-    await page.waitForSelector(".tabulator-row", {timeout: DEFAULTS.TIMEOUT});
-    const $node = page.locator(".tabulator-row", {hasText: SCHEMA_NODE}).first();
-    await $node.locator(".tabulator-data-tree-control").first().click().catch(() => {});
-    await page.waitForTimeout(800);
-    if(!await yuno_box().count()) {
-        step("check gobjtree", false, `no '${SCHEMA_YUNO}' under '${SCHEMA_NODE}' in the Yunos tab`);
-        return false;
-    }
-    if(!await yuno_box().isChecked()) {
-        await yuno_box().click();
-        await page.waitForTimeout(1500);
-    }
-    await page.evaluate(() => { window.location.hash = "#/scenarios/live"; });
-    await page.locator("select.MONITOR_MODE").waitFor({timeout: DEFAULTS.TIMEOUT});
-    await page.locator("select.MONITOR_MODE").selectOption("cards");
-    const $btn = page.locator(".MONITOR_CARD_TREE").first();
-    try {
-        await $btn.waitFor({timeout: DEFAULTS.TIMEOUT});
-    } catch(e) {
-        step("check gobjtree", false, "no card with a gobj tree button in the scenario watched");
-        return false;
-    }
-    const before = args.problems.length;
-    await $btn.click();
-
-    let ok = true;
-    let detail = "";
-    try {
-        await page.waitForFunction(() => [...document.querySelectorAll(
-            '.C_YUI_GOBJ_TREE_JS [id^="gobj-tree-canvas-"]')].some(
-            ($c) => $c.querySelector("canvas") && $c.clientWidth > 0 && $c.clientHeight > 0),
-            null, {timeout: DEFAULTS.TIMEOUT});
-    } catch(e) {
-        ok = false;
-        detail = "no tree window with a drawn canvas";
-    }
-    /*  Drawn is not enough: with a canvas looked up by a broken selector
-     *  G6 still draws (it finds its container by id), and the only sign
-     *  was the ERROR "no canvas mount" -- no resize, no observer.  */
-    const said = args.problems.slice(before);
-    if(ok && said.length) {
-        ok = false;
-        detail = `the console said ${said.length} thing(s) on open: ${said[0]}`;
-    }
-    await page.screenshot({path: join(out_dir, "check_gobjtree.png"), fullPage: true});
-    step("check gobjtree: the tree window draws its canvas", ok, detail);
-
-    const $close = page.locator(".C_YUI_WINDOW", {has: page.locator(".C_YUI_GOBJ_TREE_JS")})
-        .locator(".WINDOW_CLOSE").first();
-    if(await $close.count()) {
-        await $close.click();
-        await page.waitForTimeout(800);
-    }
-    const left = await page.locator(".C_YUI_GOBJ_TREE_JS").count();
-    step("check gobjtree: the window is closed again", left === 0, left? `${left} still open`: "");
-    return ok && left === 0;
-}
-
-/*
- *  --check chartsheld: the charts of a STOPPED scenario take no rows.
- *  Opens HELD_SCENARIO from the list (a scenario of the control center
- *  whose last run is a stop: the yunos of a load scenario are left up
- *  and idle between runs), waits for the held note, and checks that the
- *  messages chart holds the same number of points over a few periods.
- *  Read only: it runs no action.
- */
-const HELD_SCENARIO = qa_setting("QA_HELD_SCENARIO");
-
-async function check_chartsheld(page, args, step, out_dir)
-{
-    await page.evaluate(() => { window.location.hash = "#/scenarios/list"; });
-    const $row = page.locator(".tabulator-row", {hasText: HELD_SCENARIO}).first();
-    try {
-        await $row.waitFor({timeout: DEFAULTS.TIMEOUT});
-    } catch(e) {
-        step("check chartsheld", false, `no scenario '${HELD_SCENARIO}' in the list`);
-        return false;
-    }
-    await $row.click();
-    await page.evaluate(() => { window.location.hash = "#/scenarios/live"; });
-    let ok = true;
-    let detail = "";
-    try {
-        await page.locator(".MONITOR_CHARTS_HELD").waitFor({state: "visible", timeout: DEFAULTS.TIMEOUT});
-    } catch(e) {
-        ok = false;
-        detail = "no held note: the scenario is not stopped, or its runs were not read";
-        /*  What decided it: the runs, in a screenshot.  */
-        await page.locator(".MONITOR_RUNS").click().catch(() => {});
-        await page.waitForTimeout(2500);
-        await page.screenshot({path: join(out_dir, "check_chartsheld_runs.png"), fullPage: false});
-    }
-    const points = () => page.evaluate(() => {
-        const $c = document.querySelector(".MONITOR_CHART_RATE canvas");
-        return $c ? $c.toDataURL().length : -1;
-    });
-    if(ok) {
-        await page.waitForTimeout(3000);
-        const a = await points();
-        await page.waitForTimeout(6000);
-        const b = await points();
-        if(a !== b) {
-            ok = false;
-            detail = "the messages chart was redrawn while held";
-        } else {
-            detail = await page.locator(".MONITOR_CHARTS_HELD_TEXT").innerText();
-        }
-    }
-    await page.screenshot({path: join(out_dir, "check_chartsheld.png"), fullPage: true});
-    step("check chartsheld: a stopped scenario's charts hold", ok, detail);
-    return ok;
-}
-
-/*
- *  --check controlhelp: every control of the scenario shown says what it
- *  does: a title and an aria-label, equal, with a key, and longer than the
- *  name on the button (0.29.114 repeated the name). Read only.
- */
-async function check_controlhelp(page, args, step, out_dir)
-{
-    await page.evaluate((id) => { window.location.hash = `#/scenarios/live/${id}`; }, HELD_SCENARIO);
-    try {
-        await page.locator(".MONITOR_TEST_BUTTONS button").first().waitFor({timeout: DEFAULTS.TIMEOUT});
-    } catch(e) {
-        step("check controlhelp", false, "no control of the scenario on the page");
-        return false;
-    }
-    const bad = await page.evaluate(() => [...document.querySelectorAll(".MONITOR_TEST_BUTTONS button")]
-        .map(($b) => ({
-            name: $b.innerText.trim(),
-            title: $b.getAttribute("title") || "",
-            aria: $b.getAttribute("aria-label") || "",
-            key: $b.getAttribute("data-i18n-title") || ""
-        }))
-        .filter((b) => !b.title || b.title !== b.aria || !/ help$/.test(b.key) ||
-            b.title.length <= b.name.length + 5)
-        .map((b) => `${b.name}: '${b.title}'`));
-    const n = await page.locator(".MONITOR_TEST_BUTTONS button").count();
-    step(`check controlhelp: ${n} controls say what they do`, bad.length === 0, bad.join("; "));
-    return bad.length === 0;
-}
-
-/*
  *  --check roles: the Roles view of a users store (ROLES_NODE /
  *  ROLES_YUNO, the control center, on deploycenter since 2026-11-22): a route of its own
  *  (`<tab>/roles`, kept by a reload), every role with what it grants and
@@ -635,8 +461,8 @@ async function check_roles(page, args, step, out_dir)
  *  width. Where the columns do not fit, the table scrolls sideways; it
  *  never hides a column (no responsiveLayout "hide"). And each cell is
  *  as tall as its row, also where one cell wraps. Looks at the users
- *  and the roles of a users store (ROLES_NODE / ROLES_YUNO), at the
- *  picker of nodes (a tree) and at the list of Scenarios. Run it at
+ *  and the roles of a users store (ROLES_NODE / ROLES_YUNO) and at the
+ *  picker of nodes (a tree). Run it at
  *  --viewport 390x844 too. Read only.
  */
 async function check_tablecols(page, args, step, out_dir)
@@ -691,9 +517,6 @@ async function check_tablecols(page, args, step, out_dir)
         ok = ok && even;
         ok = ok && good;
     };
-
-    await page.evaluate(() => { window.location.hash = "#/scenarios/list"; });
-    await look("the scenarios", ".SCENARIOS_TABLE", "tablecols_scenarios.png");
 
     await page.evaluate(() => { window.location.hash = "#/users/nodes"; });
     await page.waitForSelector(".STATNODES_TABLE .tabulator-row", {timeout: DEFAULTS.TIMEOUT});
@@ -796,412 +619,6 @@ async function check_roleswrite(page, args, step, out_dir)
     await page.screenshot({path: join(out_dir, "check_roleswrite.png"), fullPage: true});
     step("check roleswrite: the role is deleted again", gone, gone? "" : `${id} is still there: delete it`);
     return created && edited && gone;
-}
-
-/*
- *  --check permlive: the controls of a scenario follow the user's
- *  permissions while the page is open (SDK 7.27.16, gui_agent 1.0.0).
- *  Signed in as a user who may run HELD_SCENARIO, the page shows its
- *  controls; QA_PERM_OFF (a shell command, e.g. an unlink-nodes of the
- *  role) takes the permission and the controls must go, with no reload;
- *  QA_PERM_ON gives it back and they must come back. QA_PERM_ON runs at
- *  the end whatever happened, so the user is left as found.
- */
-async function check_permlive(page, args, step, out_dir)
-{
-    const off = qa_setting_raw("QA_PERM_OFF");
-    const on = qa_setting_raw("QA_PERM_ON");
-    if(!off || !on) {
-        step("check permlive", false, "set QA_PERM_OFF and QA_PERM_ON");
-        return false;
-    }
-    const {execSync} = await import("node:child_process");
-    const controls = () => page.locator(".MONITOR_TEST_BUTTONS button").count();
-    const wait_for = async (want) => {
-        for(let i = 0; i < 40; i++) {
-            if((await controls() > 0) === want) {
-                return true;
-            }
-            await page.waitForTimeout(250);
-        }
-        return false;
-    };
-    await page.evaluate((id) => { window.location.hash = `#/scenarios/live/${id}`; }, HELD_SCENARIO);
-    let ok = await wait_for(true);
-    step("check permlive: the user may run it, the controls are there", ok, "");
-    let gone = false;
-    let back = false;
-    try {
-        if(ok) {
-            execSync(off, {stdio: "ignore"});
-            gone = await wait_for(false);
-            step("check permlive: the permission taken, the controls go (no reload)", gone, "");
-        }
-    } finally {
-        execSync(on, {stdio: "ignore"});
-    }
-    if(ok) {
-        back = await wait_for(true);
-        step("check permlive: the permission given back, the controls come back", back, "");
-    }
-    await page.screenshot({path: join(out_dir, "check_permlive.png"), fullPage: true});
-    return ok && gone && back;
-}
-
-/*
- *  --check queues: the gates of the held scenario name a queue_service
- *  (__output_side__), so their cards show a queue with a number and the
- *  "messages in queue" chart is there. Read only.
- */
-const QUEUE_GATES = qa_setting_list("QA_QUEUE_GATES");
-
-async function check_queues(page, args, step, out_dir)
-{
-    await page.evaluate((id) => {
-        window.location.hash = `#/scenarios/live/${id}`;
-    }, HELD_SCENARIO);
-    let ok = true;
-    let detail = "";
-    try {
-        await page.locator(".MONITOR_CHART_QUEUE").waitFor({state: "visible", timeout: DEFAULTS.TIMEOUT});
-    } catch(e) {
-        ok = false;
-        detail = "no queue chart";
-    }
-    /*  A reading or two, so every card had its chance  */
-    await page.waitForTimeout(6000);
-    const cards = await page.evaluate((ids) => {
-        const out = {};
-        for(const $id of document.querySelectorAll(".MONITOR_NODE .MONITOR_NODE_ID")) {
-            const id = $id.textContent.trim();
-            if(ids.indexOf(id) < 0) {
-                continue;
-            }
-            const $card = $id.closest(".MONITOR_NODE");
-            const $row = $card.querySelector(".MONITOR_NODE_QUEUE");
-            out[id] = {
-                shown: !!$row && !$row.classList.contains("is-hidden") && $row.offsetParent !== null,
-                value: $row ? $row.querySelector(".MONITOR_NODE_QUEUE_VALUE").textContent.trim() : "",
-                height: $card.style.height
-            };
-        }
-        return out;
-    }, QUEUE_GATES);
-    for(const id of QUEUE_GATES) {
-        const c = cards[id];
-        if(!c || !c.shown || !/\d/.test(c.value)) {
-            ok = false;
-            detail += ` gate ${id}: ${c ? `shown=${c.shown} value='${c.value}'` : "no card"};`;
-        }
-    }
-    if(ok) {
-        detail = QUEUE_GATES.map((id) => `${id}=${cards[id].value} (${cards[id].height})`).join(", ");
-    }
-    await page.screenshot({path: join(out_dir, "check_queues.png"), fullPage: true});
-    step("check queues: the gates' queues on their cards and charted", ok, detail.trim());
-    return ok;
-}
-
-/*
- *  --check focus: a click on a gate's card highlights it, the cards
- *  linked to it and their links, with the real stylesheet; a second
- *  click clears it. Read only.
- */
-async function check_focus(page, args, step, out_dir)
-{
-    await page.evaluate((id) => {
-        window.location.hash = `#/scenarios/live/${id}`;
-    }, HELD_SCENARIO);
-    const gate = QUEUE_GATES[0];
-    const $card = page.locator(".MONITOR_NODE", {has: page.locator(".MONITOR_NODE_ID", {hasText: gate})}).first();
-    let ok = true;
-    let detail = "";
-    try {
-        await $card.waitFor({timeout: DEFAULTS.TIMEOUT});
-    } catch(e) {
-        step("check focus", false, `no card of ${gate}`);
-        return false;
-    }
-    await $card.click();
-    const lit = await page.evaluate(() => ({
-        focus: document.querySelectorAll(".MONITOR_NODE--focus").length,
-        linked: document.querySelectorAll(".MONITOR_NODE--linked").length,
-        edges: document.querySelectorAll(".MONITOR_EDGE--linked").length,
-        shadow: getComputedStyle(document.querySelector(".MONITOR_NODE--focus") || document.body).boxShadow,
-        stroke: (() => {
-            const $e = document.querySelector(".MONITOR_EDGE--linked");
-            return $e ? getComputedStyle($e).stroke : "";
-        })()
-    }));
-    await page.screenshot({path: join(out_dir, "check_focus.png"), fullPage: true});
-    if(lit.focus !== 1 || lit.linked < 1 || lit.edges < 1 || !/\d+px/.test(lit.shadow)) {
-        ok = false;
-    }
-    detail = `focus=${lit.focus} linked=${lit.linked} edges=${lit.edges} shadow='${lit.shadow}' stroke='${lit.stroke}'`;
-    await $card.click();
-    const left = await page.evaluate(() => document.querySelectorAll(
-        ".MONITOR_NODE--focus, .MONITOR_NODE--linked, .MONITOR_EDGE--linked").length);
-    if(left !== 0) {
-        ok = false;
-        detail += `; ${left} still lit after the second click`;
-    }
-    step("check focus: a clicked card lights up with its links", ok, detail);
-    return ok;
-}
-
-/*
- *  --check switches: every generator of HELD_SCENARIO has an on/off
- *  switch on its card (role=switch, a name, a title, aria-checked), drawn
- *  inside its card; the cards name their node by its 3 letters (the
- *  first three of its name) with the full name in the title. Read only: the scenario is not
- *  run, so with it stopped every switch is off and disabled, its title
- *  saying why. How many generators (QA_SWITCH_COUNT) and which node
- *  codes (QA_NODE_CODES) are the scenario's, so they come from outside.
- */
-const SWITCH_COUNT = parseInt(qa_setting("QA_SWITCH_COUNT"), 10);
-const NODE_CODES = qa_setting_list("QA_NODE_CODES");
-
-function escape_regexp(s) {
-    return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-async function check_switches(page, args, step, out_dir)
-{
-    await page.evaluate((id) => {
-        window.location.hash = `#/scenarios/live/${id}`;
-    }, HELD_SCENARIO);
-    try {
-        await page.locator(".MONITOR_NODE_SWITCH").first().waitFor({timeout: DEFAULTS.TIMEOUT});
-    } catch(e) {
-        step("check switches", false, "no switch on the page");
-        return false;
-    }
-    await page.waitForTimeout(5000);
-    const r = await page.evaluate(() => {
-        const out = {switches: [], wheres: []};
-        for(const $c of document.querySelectorAll(".MONITOR_NODE")) {
-            const id = ($c.querySelector(".MONITOR_NODE_ID") || {}).textContent || "";
-            const $w = $c.querySelector(".MONITOR_NODE_WHERE_NAME");
-            out.wheres.push({id: id, text: $w ? $w.textContent : "", title: $w ? $w.getAttribute("title") : ""});
-            const $s = $c.querySelector(".MONITOR_NODE_SWITCH");
-            if(!$s) {
-                continue;
-            }
-            const sb = $s.getBoundingClientRect();
-            const cb = $c.getBoundingClientRect();
-            out.switches.push({
-                id: id,
-                role: $s.getAttribute("role"),
-                label: $s.getAttribute("aria-label"),
-                title: $s.getAttribute("title"),
-                checked: $s.getAttribute("aria-checked"),
-                disabled: $s.disabled,
-                inside: sb.left >= cb.left && sb.right <= cb.right && sb.top >= cb.top && sb.bottom <= cb.bottom
-            });
-        }
-        out.via = (document.querySelector(".MONITOR_URL_WHERE") || {}).textContent || "";
-        out.mems = [...document.querySelectorAll(".MONITOR_NODE_MEM_NAME")].map((e) => e.textContent);
-        out.series = [...document.querySelectorAll(".MONITOR_CHART_RATE .u-legend .u-series .u-label")]
-            .map((e) => e.textContent).filter((t) => t && t !== "Time");
-        return out;
-    });
-    await page.screenshot({path: join(out_dir, "check_switches.png"), fullPage: true});
-    const codes = NODE_CODES.map(escape_regexp).join("|");
-    const node_re = new RegExp(`^(${codes})$`);
-    const series_re = new RegExp(`\\((${codes})\\)$`);
-    let bad = [];
-    if(r.switches.length !== SWITCH_COUNT) {
-        bad.push(`${r.switches.length} switches, ${SWITCH_COUNT} expected`);
-    }
-    for(const s of r.switches) {
-        if(s.role !== "switch" || !s.label || !s.title || (s.checked !== "true" && s.checked !== "false") || !s.inside) {
-            bad.push(`${s.id}: ${JSON.stringify(s)}`);
-        }
-    }
-    for(const w of r.wheres) {
-        if(!node_re.test(w.text) || !w.title) {
-            bad.push(`node of ${w.id}: '${w.text}' (${w.title})`);
-        }
-    }
-    if(!r.via.split(", ").every((n) => node_re.test(n))) {
-        bad.push(`status line: '${r.via}'`);
-    }
-    if(!r.mems.length || !r.mems.every((n) => node_re.test(n))) {
-        bad.push(`memory tags: ${JSON.stringify(r.mems)}`);
-    }
-    if(new Set(r.series).size !== r.series.length || !r.series.every((n) => series_re.test(n))) {
-        bad.push(`series: ${JSON.stringify(r.series)}`);
-    }
-    const first = r.switches[0] || {};
-    step("check switches: a switch on every generator, nodes in 3 letters", bad.length === 0,
-        bad.length ? bad.join("; ") :
-        `${r.switches.length} switches; ${first.id}: checked=${first.checked} disabled=${first.disabled} ` +
-        `title='${first.title}' label='${first.label}'; nodes ${[...new Set(r.wheres.map((w) => w.text))].join(",")}; ` +
-        `status '${r.via}'; memory ${r.mems.join(",")}; series ${r.series.length} (${r.series.slice(0, 2).join(", ")}...)`);
-    return bad.length === 0;
-}
-
-/*
- *  --check livelayout: the charts of the live view are BESIDE the graph
- *  when the graph's own width plus 24rem fits in the view, and UNDER it
- *  when it does not; the series of every chart (uPlot's legend) are
- *  folded, and the toggle of the rate chart opens them and folds them
- *  again. Read only. Run it at two widths (--viewport).
- */
-async function check_livelayout(page, args, step, out_dir)
-{
-    await page.evaluate((id) => {
-        window.location.hash = `#/scenarios/live/${id}`;
-    }, HELD_SCENARIO);
-    try {
-        await page.locator(".MONITOR_CHART_RATE canvas").first().waitFor({state: "visible", timeout: DEFAULTS.TIMEOUT});
-    } catch(e) {
-        step("check livelayout", false, "no rate chart on the page");
-        return false;
-    }
-    await page.waitForTimeout(3000);
-    const geo = await page.evaluate(() => {
-        const box = (sel) => {
-            const $e = document.querySelector(sel);
-            if(!$e) {
-                return null;
-            }
-            const b = $e.getBoundingClientRect();
-            return {x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height)};
-        };
-        const $view = document.querySelector(".MONITOR_VIEW");
-        const pad = parseFloat(getComputedStyle($view).paddingLeft) + parseFloat(getComputedStyle($view).paddingRight);
-        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-        return {
-            room: $view.clientWidth - pad,
-            rem: rem,
-            graph: box(".MONITOR_GRAPH"),
-            canvas: box(".MONITOR_GRAPH_CANVAS"),
-            side: box(".MONITOR_SIDE"),
-            charts: [...document.querySelectorAll(".MONITOR_CHART:not(.is-hidden)")].map((e) => {
-                const b = e.getBoundingClientRect();
-                return {x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height)};
-            }),
-            legends: [...document.querySelectorAll(".MONITOR_CHART .u-legend")].map((e) => getComputedStyle(e).display),
-            counts: [...document.querySelectorAll(".MONITOR_SERIES_COUNT")].map((e) => e.textContent)
-        };
-    });
-    const vw = page.viewportSize().width;
-    const need = geo.canvas.w + 0.75 * geo.rem + 24 * geo.rem;
-    const beside = geo.side.x >= geo.graph.x + geo.graph.w;
-    const below = geo.side.y >= geo.graph.y + geo.graph.h;
-    const fits = need <= geo.room;
-    let ok = fits ? beside : below;
-    const folded = geo.legends.every((d) => d === "none");
-    ok = ok && folded && geo.legends.length > 0;
-    step(`check livelayout: ${vw}px, charts ${beside ? "beside" : (below ? "under" : "OVER")} the graph`, ok,
-        `room ${geo.room}px, graph ${geo.canvas.w}px + 24rem = ${Math.round(need)}px (${fits ? "fits" : "does not fit"}), ` +
-        `charts column ${geo.side.w}px, charts ${geo.charts.map((c) => `${c.w}x${c.h}`).join(" ")}, ` +
-        `series ${geo.counts.join("/")}, legends ${folded ? "folded" : geo.legends.join(",")}`);
-    await page.screenshot({path: join(out_dir, `check_livelayout_${vw}.png`), fullPage: true});
-    await page.evaluate(() => document.querySelector(".MONITOR_SIDE").scrollIntoView());
-    await page.waitForTimeout(300);
-    await page.screenshot({path: join(out_dir, `check_livelayout_${vw}_charts.png`), fullPage: true});
-
-    const $toggle = page.locator(".MONITOR_CHART_RATE .MONITOR_SERIES_TOGGLE");
-    const read = () => page.evaluate(() => {
-        const $c = document.querySelector(".MONITOR_CHART_RATE");
-        const $l = $c.querySelector(".u-legend");
-        return {
-            display: getComputedStyle($l).display,
-            height: Math.round($l.getBoundingClientRect().height),
-            expanded: $c.querySelector(".MONITOR_SERIES_TOGGLE").getAttribute("aria-expanded"),
-            canvas: Math.round($c.querySelector("canvas").getBoundingClientRect().height)
-        };
-    });
-    const before = await read();
-    await $toggle.click();
-    await page.waitForTimeout(300);
-    const open = await read();
-    await page.locator(".MONITOR_CHART_RATE").scrollIntoViewIfNeeded();
-    await page.screenshot({path: join(out_dir, `check_livelayout_${vw}_series.png`), fullPage: true});
-    await $toggle.click();
-    await page.waitForTimeout(300);
-    const closed = await read();
-    const ok2 = open.display !== "none" && open.expanded === "true" && open.height <= 12 * geo.rem + 1 &&
-        open.canvas === before.canvas && closed.display === "none" && closed.expanded === "false";
-    step("check livelayout: the series of a chart open and fold again", ok2,
-        `open: legend ${open.height}px, plot ${open.canvas}px (was ${before.canvas}px); folded again: ${closed.display}`);
-    return ok && ok2;
-}
-
-/*
- *  --check controlstate: the action buttons of the held scenario fit
- *  its state, as the control center reports it: once the runs are read
- *  no button says "being read", start and stop are never both enabled
- *  nor both disabled, a stopped scenario (its held note) has start on and
- *  stop off, and every disabled button's title says why. READ ONLY: it
- *  clicks no control (the scenario may be running a real test).
- */
-async function check_controlstate(page, args, step, out_dir)
-{
-    await page.evaluate((id) => {
-        window.location.hash = `#/scenarios/live/${id}`;
-    }, HELD_SCENARIO);
-    try {
-        await page.locator(".MONITOR_TEST_BUTTONS button").first().waitFor({timeout: DEFAULTS.TIMEOUT});
-        await page.waitForFunction(() => {
-            const b = [...document.querySelectorAll(".MONITOR_TEST_BUTTONS button")];
-            return b.length && b.every((e) => e.getAttribute("data-i18n-title") !== "monitor control refused reading" &&
-                e.getAttribute("data-i18n-title") !== "monitor control refused offline");
-        }, null, {timeout: DEFAULTS.TIMEOUT});
-    } catch(e) {
-        step("check controlstate", false, "no control of the scenario, or its state never read");
-        await page.screenshot({path: join(out_dir, "check_controlstate.png"), fullPage: false});
-        return false;
-    }
-    const got = await page.evaluate(() => {
-        const out = {};
-        for(const $b of document.querySelectorAll(".MONITOR_TEST_BUTTONS button")) {
-            const m = /MONITOR_TEST_([A-Z]+)/.exec($b.className);
-            out[m ? m[1].toLowerCase() : "?"] = {
-                disabled: $b.disabled,
-                title: $b.getAttribute("title"),
-                key: $b.getAttribute("data-i18n-title"),
-                aria: $b.getAttribute("data-i18n-aria-label")
-            };
-        }
-        const $held = document.querySelector(".MONITOR_CHARTS_HELD:not(.is-hidden) .MONITOR_CHARTS_HELD_TEXT");
-        const $stop_at = document.querySelector(".MONITOR_STOP_AT:not(.is-hidden)");
-        return {
-            buttons: out,
-            held: $held ? $held.getAttribute("data-i18n") : "",
-            stop_at: $stop_at ? $stop_at.textContent.trim() : ""
-        };
-    });
-    const b = got.buttons;
-    let ok = true;
-    const bad = [];
-    if(b.start && b.stop && b.start.disabled === b.stop.disabled) {
-        bad.push("start and stop alike");
-    }
-    if(got.held === "monitor charts held stopped" && b.start && (b.start.disabled || !b.stop.disabled)) {
-        bad.push("stopped, but start off or stop on");
-    }
-    for(const [c, v] of Object.entries(b)) {
-        if(v.aria !== `monitor ${c} help`) {
-            bad.push(`${c}: aria-label ${v.aria}`);
-        }
-        if(v.disabled && !/^monitor control refused /.test(v.key || "")) {
-            bad.push(`${c}: disabled with no reason`);
-        }
-        if(!v.disabled && v.key !== `monitor ${c} help`) {
-            bad.push(`${c}: enabled, title ${v.key}`);
-        }
-    }
-    ok = bad.length === 0;
-    const state = got.held ? got.held.replace("monitor charts held ", "") : (got.stop_at ? "running, " + got.stop_at : "running");
-    step(`check controlstate: the buttons fit the state (${state})`, ok,
-        Object.entries(b).map(([c, v]) => `${c}=${v.disabled ? "off (" + v.title + ")" : "on"}`).join("; ") +
-        (bad.length ? ` -- ${bad.join(", ")}` : ""));
-    await page.locator(".MONITOR_TEST").screenshot({path: join(out_dir, "check_controlstate_row.png")});
-    await page.screenshot({path: join(out_dir, "check_controlstate.png"), fullPage: false});
-    return ok;
 }
 
 /*
@@ -1529,17 +946,8 @@ async function check_files(page, args, step, out_dir)
 
 const CHECKS = {
     schemaback: check_schemaback,
-    gobjtree: check_gobjtree,
-    chartsheld: check_chartsheld,
-    controlhelp: check_controlhelp,
-    queues: check_queues,
-    focus: check_focus,
-    switches: check_switches,
-    livelayout: check_livelayout,
-    controlstate: check_controlstate,
     roles: check_roles,
     roleswrite: check_roleswrite,
-    permlive: check_permlive,
     noderecord: check_noderecord,
     files: check_files,
     tablecols: check_tablecols,
@@ -1553,17 +961,8 @@ const CHECKS = {
  */
 const CHECK_SETTINGS = {
     schemaback: ["QA_SCHEMA_NODE", "QA_SCHEMA_YUNO", "QA_SCHEMA_TREEDB", "QA_SCHEMA_TOPICS"],
-    gobjtree: ["QA_SCHEMA_NODE", "QA_SCHEMA_YUNO"],
-    chartsheld: ["QA_HELD_SCENARIO"],
-    controlhelp: ["QA_HELD_SCENARIO"],
-    queues: ["QA_HELD_SCENARIO", "QA_QUEUE_GATES"],
-    focus: ["QA_HELD_SCENARIO", "QA_QUEUE_GATES"],
-    switches: ["QA_HELD_SCENARIO", "QA_SWITCH_COUNT", "QA_NODE_CODES"],
-    livelayout: ["QA_HELD_SCENARIO"],
-    controlstate: ["QA_HELD_SCENARIO"],
     roles: ["QA_ROLES_ROLE"],
     roleswrite: [],
-    permlive: ["QA_HELD_SCENARIO", "QA_PERM_OFF", "QA_PERM_ON"],
     files: ["QA_FILES_NODE"],
 };
 

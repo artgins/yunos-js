@@ -15,8 +15,7 @@
  *      Consumers:
  *          - subscribe to "agent_link" for EV_ON_OPEN / EV_ON_CLOSE /
  *            EV_ON_OPEN_ERROR / EV_ON_ID_NAK / EV_MT_COMMAND_ANSWER /
- *            EV_MT_STATS_ANSWER / EV_PERMISSIONS_CHANGED /
- *            EV_SCENARIO_RUN_ENDED;
+ *            EV_MT_STATS_ANSWER / EV_PERMISSIONS_CHANGED;
  *          - EV_PERMISSIONS_CHANGED is the control center's own (SDK
  *            7.27.16): what a user may do changed in its users store. The
  *            transport subscribes to it on the service `controlcenter`
@@ -29,7 +28,7 @@
  *      kw.service by the caller.
  *
  *      WHICH NODE ANSWERED. Each panel takes an answer as its own by keys
- *      that come back from the agent (console_node, monitor_node, a seq),
+ *      that come back from the agent (console_node, a seq),
  *      so a node that the client asked something could name another node
  *      in them and paint in that node's panel. The control center (SDK
  *      7.33.0+) writes `__md_iev__.cc_answered_by` = {id, host} in every
@@ -37,7 +36,7 @@
  *      agent wrote: `id` is the node uuid of the agent's session, `host`
  *      only what the agent says of itself. And the first answer of a
  *      request that it sends to an agent (command-agent, stats-agent,
- *      info-machine, watch-scenario: "Command sent to 1 nodes") says in
+ *      info-machine: "Command sent to 1 nodes") says in
  *      its `data` where the request went: {agent_id, id, host}, the
  *      agent_id as the panel gave it and the uuid of the node that the
  *      control center reached by it. That answer is the control center's
@@ -55,19 +54,18 @@
  *      THE CONTROL CENTER'S OWN ANSWERS. An answer with no stamp is the
  *      control center's own: everything it relays of an agent carries
  *      one. A panel that waits for an answer of the control center itself
- *      (list-agents, scenarios, my-permissions, the dispatch answer) asks
+ *      (list-agents, my-permissions, the dispatch answer) asks
  *      agent_link_answer_is_cc_own(): a node that the client asked
  *      something could answer with the keys of that request (a
- *      `console_purpose`, a `monitor_kind`), and the panel would take its
- *      data as the list of the scenarios, or as the permissions of the
- *      user. With a control center before 7.33.0 nothing is stamped, and
+ *      `console_purpose`), and the panel would take its data as the list
+ *      of the nodes, or as the permissions of the user. With a control center before 7.33.0 nothing is stamped, and
  *      every answer is taken, as before.
  *
  *      ONLY ITS OWN TRANSPORT. The answer events are public, because the
  *      transport routes an inter-yuno answer to a service by its name.
- *      So the transport of ANOTHER link -- the Monitor's direct link to
- *      an agent (C_MONITOR_LINK) -- delivers here whatever a node of it
- *      addresses to "agent_link": an unstamped dispatch answer would
+ *      So the transport of ANOTHER link -- any other C_IEVENT_CLI of this
+ *      yuno -- delivers here whatever a peer of it addresses to
+ *      "agent_link": an unstamped dispatch answer would
  *      teach this link a node, an unstamped answer would pass as the
  *      control center's own. Every event that comes from the transport
  *      is taken only from this link's C_IEVENT_CLI (its `iev`); one of
@@ -105,12 +103,12 @@ import {answered_command} from "./agent_helpers.js";
 const GCLASS_NAME = "C_AGENT_LINK";
 
 /*  The answers dropped are said once per window, with how many, not once
- *  per frame: a terminal or a watch can stream several frames a second.  */
+ *  per frame: a terminal can stream several frames a second.  */
 const DROPS_WINDOW_MS = 60 * 1000;
 
 /*  The commands of the control center whose first answer says where it
  *  sent the request (SDK 7.33.0+, its `data`).  */
-const DISPATCH_COMMANDS = ["command-agent", "stats-agent", "info-machine", "watch-scenario"];
+const DISPATCH_COMMANDS = ["command-agent", "stats-agent", "info-machine"];
 
 /*  What each link knows of the nodes, by link gobj: a WeakMap and not
  *  priv, so that the helpers work on whatever link a panel was given.
@@ -465,7 +463,6 @@ function open_link(gobj)
     }, gobj_yuno());
     gobj_write_attr(gobj, "iev", iev);
     gobj_subscribe_event(iev, "EV_PERMISSIONS_CHANGED", {__service__: "controlcenter"}, gobj);
-    gobj_subscribe_event(iev, "EV_SCENARIO_RUN_ENDED", {__service__: "controlcenter"}, gobj);
 
     gobj_start_tree(iev);
 }
@@ -573,32 +570,12 @@ function ac_tty_data(gobj, event, kw, src)
     return bubble(gobj, "EV_TTY_DATA", kw);
 }
 
-/***************************************************************
- *  The readings a node's agent pushes for a watch-yuno-stats (the
- *  Monitor), relayed by the control center like the PTY mirror.
- ***************************************************************/
-function ac_yuno_stats(gobj, event, kw, src)
-{
-    if(!from_its_transport(gobj, event, kw, src)) {
-        return 0;
-    }
-    return bubble(gobj, "EV_YUNO_STATS", kw);
-}
-
 function ac_permissions_changed(gobj, event, kw, src)
 {
     if(!from_its_transport(gobj, event, kw, src)) {
         return 0;
     }
     return bubble(gobj, "EV_PERMISSIONS_CHANGED", kw);
-}
-
-function ac_run_ended(gobj, event, kw, src)
-{
-    if(!from_its_transport(gobj, event, kw, src)) {
-        return 0;
-    }
-    return bubble(gobj, "EV_SCENARIO_RUN_ENDED", kw);
 }
 
 /***************************************************************
@@ -654,9 +631,7 @@ function create_gclass(gclass_name)
             ["EV_TTY_OPEN",          ac_tty_open,          null],
             ["EV_TTY_CLOSE",         ac_tty_close,         null],
             ["EV_TTY_DATA",          ac_tty_data,          null],
-            ["EV_YUNO_STATS",        ac_yuno_stats,        null],
             ["EV_PERMISSIONS_CHANGED", ac_permissions_changed, null],
-            ["EV_SCENARIO_RUN_ENDED", ac_run_ended,      null],
             ["EV_REOPEN",            ac_reopen,            null]
         ]]
     ];
@@ -683,9 +658,7 @@ function create_gclass(gclass_name)
         ["EV_TTY_OPEN",          answer],
         ["EV_TTY_CLOSE",         answer],
         ["EV_TTY_DATA",          answer],
-        ["EV_YUNO_STATS",        answer],
         ["EV_PERMISSIONS_CHANGED", answer],
-        ["EV_SCENARIO_RUN_ENDED", answer],
         ["EV_REOPEN",            0]
     ];
 

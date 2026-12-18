@@ -21,7 +21,6 @@ import {
     gobj_publish_event,
 } from "@yuneta/gobj-js";
 
-import {selection_scenario} from "./monitor_helpers.js";
 import {cc_may} from "./agent_helpers.js";
 
 
@@ -52,11 +51,6 @@ SDATA(data_type_t.DTP_STRING,   "display_mode", sdata_flag_t.SDF_PERSIST, "table
 SDATA(data_type_t.DTP_JSON,     "selected_nodes", sdata_flag_t.SDF_PERSIST, "{}",  "Selected nodes per workspace: {workspace: [{id, host}, ...]}"),
 SDATA(data_type_t.DTP_JSON,     "active_tabs",  sdata_flag_t.SDF_PERSIST, "{}",    "Last-active node tab per workspace: {workspace: node_id}"),
 SDATA(data_type_t.DTP_JSON,     "cmd_history",  sdata_flag_t.SDF_PERSIST, "[]",    "Global console command history: [cmd,...] most-recent first (shared by all nodes)"),
-SDATA(data_type_t.DTP_DICT,     "monitor_scenario", sdata_flag_t.SDF_PERSIST, "{}", "Scenarios: the scenario watched (see monitor_helpers.js), {} = none yet"),
-SDATA(data_type_t.DTP_STRING,   "monitor_source", sdata_flag_t.SDF_PERSIST, "local", "Scenarios: where the scenario watched comes from: local (this browser) | saved (the control center's) | selection (the yunos ticked in the tree)"),
-SDATA(data_type_t.DTP_BOOLEAN,  "monitor_hide_disabled", sdata_flag_t.SDF_PERSIST, false, "Scenarios: the yunos disabled on their node are not drawn"),
-SDATA(data_type_t.DTP_INTEGER,  "monitor_refresh", sdata_flag_t.SDF_PERSIST, 2,    "Monitor: seconds between two readings of the yunos"),
-SDATA(data_type_t.DTP_INTEGER,  "monitor_window", sdata_flag_t.SDF_PERSIST, 15,    "Monitor: minutes of history kept in the charts"),
 SDATA(data_type_t.DTP_JSON,     "cc_permissions", 0,                      null,  "What the user may do in the control center (`my-permissions` of this session), null = not known"),
 SDATA(data_type_t.DTP_JSON,     "shortkeys",    sdata_flag_t.SDF_PERSIST, JSON.stringify(DEFAULT_SHORTKEYS), "Console command shortkeys {key: template}; $1 $2 … are positional args (ycli parity)"),
 SDATA_END()
@@ -125,24 +119,17 @@ function mt_destroy(gobj)
 
 /***************************************************************
  *  What the user may do in the control center: set by C_APP when the
- *  session opens (`my-permissions`), asked by the views that offer a
- *  control (cc_may() of agent_helpers.js). Not persistent: it is the
- *  session's.
+ *  session opens (`my-permissions`) and asked by it (cc_may() of
+ *  agent_helpers.js). Not persistent: it is the session's.
  ***************************************************************/
 function agent_config_set_permissions(gobj, perms)
 {
-    let next = perms && typeof perms === "object" ? perms : null;
-    let before = JSON.stringify(gobj_read_attr(gobj, "cc_permissions") || null);
-    gobj_write_attr(gobj, "cc_permissions", next);
-    if(before !== JSON.stringify(next)) {
-        /*  The views that offer controls repaint what they offer  */
-        gobj_publish_event(gobj, "EV_CC_PERMISSIONS_CHANGED", {});
-    }
+    gobj_write_attr(gobj, "cc_permissions", perms && typeof perms === "object" ? perms : null);
 }
 
-function agent_config_may(gobj, permission, scenario_id)
+function agent_config_may(gobj, permission)
 {
-    return cc_may(gobj ? gobj_read_attr(gobj, "cc_permissions") : null, permission, scenario_id);
+    return cc_may(gobj ? gobj_read_attr(gobj, "cc_permissions") : null, permission);
 }
 
 /***************************************************************
@@ -191,74 +178,7 @@ function agent_config_set_display_mode(gobj, mode)
 }
 
 /***************************************************************
- *  Scenarios settings: the scenario watched (a validated object, or
- *  null) and where it comes from, the seconds between two readings
- *  and the minutes of history kept. A node that cannot push the
- *  readings is polled: the DELIBERATE exception to the no-polling rule
- *  approved for this view (2026-09-29).
- ***************************************************************/
-const MONITOR_SOURCES = ["local", "saved", "selection"];
-
-const MONITOR_REFRESH_CHOICES = [1, 2, 5, 10, 30];
-const MONITOR_WINDOW_CHOICES = [5, 15, 30, 60];
-
-function agent_config_get_monitor(gobj)
-{
-    let scenario = gobj_read_attr(gobj, "monitor_scenario");
-    let refresh = parseInt(gobj_read_attr(gobj, "monitor_refresh"), 10);
-    let window_min = parseInt(gobj_read_attr(gobj, "monitor_window"), 10);
-    let source = gobj_read_attr(gobj, "monitor_source");
-    return {
-        scenario: (scenario && Array.isArray(scenario.yunos)) ? scenario : null,
-        source:   MONITOR_SOURCES.indexOf(source) >= 0 ? source : "local",
-        refresh:  MONITOR_REFRESH_CHOICES.indexOf(refresh) >= 0 ? refresh : 2,
-        window:   MONITOR_WINDOW_CHOICES.indexOf(window_min) >= 0 ? window_min : 15,
-        hide_disabled: gobj_read_attr(gobj, "monitor_hide_disabled") === true
-    };
-}
-
-/***************************************************************
- *  Write the given settings ({scenario?, source?, refresh?, window?})
- *  and persist exactly those. A new scenario is published
- *  (EV_MONITOR_SCENARIO_CHANGED): the list and the tree set it, the
- *  live view shows it.
- ***************************************************************/
-function agent_config_set_monitor(gobj, patch)
-{
-    let names = [];
-    if(patch && patch.scenario !== undefined) {
-        gobj_write_attr(gobj, "monitor_scenario", patch.scenario || {});
-        names.push("monitor_scenario");
-    }
-    if(patch && patch.source !== undefined) {
-        gobj_write_attr(gobj, "monitor_source",
-            MONITOR_SOURCES.indexOf(patch.source) >= 0 ? patch.source : "local");
-        names.push("monitor_source");
-    }
-    if(patch && patch.refresh !== undefined) {
-        gobj_write_attr(gobj, "monitor_refresh", parseInt(patch.refresh, 10));
-        names.push("monitor_refresh");
-    }
-    if(patch && patch.window !== undefined) {
-        gobj_write_attr(gobj, "monitor_window", parseInt(patch.window, 10));
-        names.push("monitor_window");
-    }
-    if(patch && patch.hide_disabled !== undefined) {
-        gobj_write_attr(gobj, "monitor_hide_disabled", patch.hide_disabled === true);
-        names.push("monitor_hide_disabled");
-    }
-    if(names.length) {
-        gobj_save_persistent_attrs(gobj, names);
-    }
-    if(patch && (patch.scenario !== undefined || patch.source !== undefined)) {
-        gobj_publish_event(gobj, "EV_MONITOR_SCENARIO_CHANGED", {
-            source: gobj_read_attr(gobj, "monitor_source")
-        });
-    }
-}
-
-/***************************************************************
- *  Selected nodes are kept PER WORKSPACE ("commands" / "statistics"
+ *  Selected nodes are kept PER WORKSPACE ("commands" / "schemas"
  *  / "terminal"): each workspace has its own fixed node-picker tab
  *  and opens one dynamic tab per selected node. The persistent
  *  attr is a map {workspace: [{id, host}, ...]}. id is the agent_id
@@ -307,21 +227,7 @@ function agent_config_set_selected_nodes(gobj, workspace, list)
     write_selection_map(gobj, map);
     gobj_publish_event(gobj, "EV_SELECTED_NODES_CHANGED",
         {workspace: workspace, selected_nodes: map[workspace]});
-
-    /*  The yunos ticked in the Scenarios tree ARE the scenario watched.
-     *  Here, and not in the live view: that view is created the first time
-     *  it is visited, and the ticks come before.  */
-    if(workspace === SCENARIOS_TREE) {
-        let items = map[workspace].map((it) => {
-            let p = stats_sel_parse(it.id);
-            return {node: p.node, yuno_id: p.yuno_id, label: it.host || p.yuno_id};
-        });
-        agent_config_set_monitor(gobj, {scenario: selection_scenario(items) || {}, source: "selection"});
-    }
 }
-
-/*  The selection bucket of the Scenarios workspace's tree.  */
-const SCENARIOS_TREE = "scenarios";
 
 /***************************************************************
  *  The Statistics workspace selects YUNOS, not nodes. A yuno is
@@ -529,9 +435,7 @@ function create_gclass(gclass_name)
      ***************************************************************/
     const event_types = [
         ["EV_ACTIVE_NODE_CHANGED",    event_flag_t.EVF_OUTPUT_EVENT|event_flag_t.EVF_NO_WARN_SUBS],
-        ["EV_SELECTED_NODES_CHANGED", event_flag_t.EVF_OUTPUT_EVENT|event_flag_t.EVF_NO_WARN_SUBS],
-        ["EV_MONITOR_SCENARIO_CHANGED", event_flag_t.EVF_OUTPUT_EVENT|event_flag_t.EVF_NO_WARN_SUBS],
-        ["EV_CC_PERMISSIONS_CHANGED", event_flag_t.EVF_OUTPUT_EVENT|event_flag_t.EVF_NO_WARN_SUBS]
+        ["EV_SELECTED_NODES_CHANGED", event_flag_t.EVF_OUTPUT_EVENT|event_flag_t.EVF_NO_WARN_SUBS]
     ];
 
     __gclass__ = gclass_create(
@@ -571,11 +475,6 @@ export {
     agent_config_set_active_node,
     agent_config_get_display_mode,
     agent_config_set_display_mode,
-    agent_config_get_monitor,
-    agent_config_set_monitor,
-    MONITOR_REFRESH_CHOICES,
-    MONITOR_WINDOW_CHOICES,
-    MONITOR_SOURCES,
     agent_config_get_selected_nodes,
     agent_config_set_selected_nodes,
     agent_config_is_node_selected,

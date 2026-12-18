@@ -20,9 +20,8 @@
  *      A logout that settles with the form up gives the form back, unless
  *      the login that waited for it goes out next.
  *
- *      Driven through the real C_APP, C_AGENT_LOGIN, C_AGENT_LINK,
- *      C_AGENT_CONFIG and C_MONITOR_LINK; the transport, the BFF and the
- *      form are doubles.
+ *      Driven through the real C_APP, C_AGENT_LOGIN, C_AGENT_LINK and
+ *      C_AGENT_CONFIG; the transport, the BFF and the form are doubles.
  *
  *          Copyright (c) 2026, ArtGins.
  *          All Rights Reserved.
@@ -76,7 +75,6 @@ const {
 const {register_c_agent_config} = await import("./c_agent_config.js");
 const {register_c_agent_link} = await import("./c_agent_link.js");
 const {register_c_agent_login} = await import("./c_agent_login.js");
-const {register_c_monitor_link} = await import("./c_monitor_link.js");
 const {register_c_app} = await import("./c_app.js");
 const {default: i18next} = await import("i18next");
 const {en} = await import("./locales/en.js");
@@ -156,7 +154,6 @@ beforeAll(async () => {
     register_c_agent_config();
     register_c_agent_link();
     register_c_agent_login();
-    register_c_monitor_link();
     register_c_app();
 
     gclass_create("C_TEST_YUNO", [], [["ST_IDLE", []]], {}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
@@ -238,8 +235,7 @@ async function app_started(restore)
     answers.refresh = restore;
     const app = gobj_create_service("app", "C_APP", {}, yuno);
     const link = gobj_find_service("agent_link", true);
-    const monitor = gobj_find_service("monitor_link", true);
-    built.push(app, link, monitor);
+    built.push(app, link);
     gobj_start(app);
     await pass_time(10);
     /*  The app arms the developer window's log sink: take the log back.  */

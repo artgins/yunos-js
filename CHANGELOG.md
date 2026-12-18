@@ -6,6 +6,30 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.8.0: the Scenarios workspace goes to the deploy center (2026-12-18)
+
+- The Scenarios workspace is removed from gui_agent: the list of the scenarios, the tree of
+  yunos and the live view. The scenarios live in the deploy center now. The rail of the `.com`
+  plane has four workspaces: Commands, Terminal, Schemas and Users. The `.ovh` plane keeps
+  Commands, Terminal and Files.
+- Removed with it: `C_SCENARIOS`, `C_AGENT_MONITOR`, `C_MONITOR_LINK` (the direct link to an
+  agent and its `/auth/token`), `C_AGENT_YUNO_TREE`, `monitor_helpers.js`, the `monitor_*`
+  attributes of `C_AGENT_CONFIG` and its events `EV_MONITOR_SCENARIO_CHANGED` and
+  `EV_CC_PERMISSIONS_CHANGED`, the events `EV_YUNO_STATS` and `EV_SCENARIO_RUN_ENDED` of
+  `C_AGENT_LINK`, the charts (`C_YUI_UPLOT`), 177 keys of the locales, their CSS, their tests
+  and nine checks of `scripts/qa.mjs`. The browser forgets the stored `monitor_*` attributes
+  when it loads them.
+- Changed behavior: a user whose permissions in the control center do not include
+  `command-agent` gets no shell. The session ends on the next turn, and the login screen says
+  *Your user may not command the agents*. Up to 1.7.12 that user got a shell with Scenarios
+  only. Every workspace that is left talks to the agents with that command.
+- The control center keeps its own scenario commands (`scenarios`, `save-scenario`,
+  `run-scenario` and the others). gui_agent no longer sends them.
+- Numbering: 1.7.10, 1.7.11 and 1.7.12 broke the rule of one digit for each segment (gobj-ui's
+  deploy round raised the third number), so this release is 1.8.0. The four releases 1.7.9 to
+  1.7.12, and gui_treedb 1.5.10 to 1.5.13, are tagged now on their commits. gui_treedb's next
+  release is 1.6.0.
+
 ## gui_agent 1.7.12, gui_treedb 1.5.13: gobj-ui ^7.34.5, no box under a drag (2026-12-18)
 
 - In the charts of gui_agent's Monitor, the box of the point under the cursor hides while a

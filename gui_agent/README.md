@@ -5,22 +5,22 @@ built on the **v2 declarative shell** of `@yuneta/gobj-ui`
 (`C_YUI_SHELL` + `C_YUI_NAV`).
 
 It is the modern successor of the old webix "Yuneta CLI"
-(`yuno_gui/v2/.../ui_yuneta_cli.js`). **Five workspaces** in the primary rail
-of the `.com` plane, and all five are WORK: **Commands** (control-plane CLI to a node's yunos),
+(`yuno_gui/v2/.../ui_yuneta_cli.js`). **Four workspaces** in the primary rail
+of the `.com` plane, and all four are WORK: **Commands** (control-plane CLI to a node's yunos),
 **Terminal** (an interactive xterm.js PTY console), **Schemas** (edit the
-schemas a yuno keeps in its `treedb_system_schema`), **Users** (the users a
-yuno lets in, and their roles — see [Users](#users-who-each-yuno-lets-in)) and
-**Scenarios** (yunos watched and run together, live, as a graph and charts or
-as cards of counters — see [Scenarios](#scenarios-yunos-watched-and-run-together)).
-The `.ovh` plane has a sixth, **Files** (the disk of a node, read only — see
+schemas a yuno keeps in its `treedb_system_schema`) and **Users** (the users a
+yuno lets in, and their roles — see [Users](#users-who-each-yuno-lets-in)).
+The `.ovh` plane has **Files** (the disk of a node, read only — see
 [Files](#files-the-disk-of-a-node)).
+The scenarios (yunos watched and run together) left this console in 1.8.0:
+they live in the deploy center.
 The preferences page is not a rail item:
 it hangs off the toolbar avatar as the route **`/preferences`** (a route, not a
 dialog — linkable, F5-proof, in the site map). **Commands** and **Terminal** share
 one pattern — a flat node-picker tab (`C_NODES`) plus one closable tab per
 selected node. **Schemas** and **Users** differ: their picker is a
 **nodes→yunos tree** (`C_STATS_NODES`) where you select *yunos*, and they open
-one tab per yuno. **Scenarios** has three fixed tabs of its own.
+one tab per yuno.
 Commands/Schemas/Users list only agents **≥ 7.7.0**; Terminal works on any
 version. Browsing the DATA of an application treedb lives in the separate
 **`gui_treedb`** SPA; what is here is SCHEMA editing, because applying a schema
@@ -40,10 +40,13 @@ On the `.ovh` plane, the rail shows only Commands, Terminal (1.6.3) and Files
 reads files, and it does nothing more. Schemas and Users address a service of the agent with
 `command-agent`, and agent22 does not have that command. Before 1.6.3, those
 two workspaces showed only the error `command not available: 'command-agent'`.
-Scenarios watches and runs yunos, and agent22 runs no yunos.
 `deploy_info().plane` selects the shell. It is the same value that selects the
-control center (`session_shell_config()` in `agent_helpers.js`). A user without
-the permission `command-agent` keeps the shell of Scenarios only, on both planes.
+control center (`session_shell_config()` in `agent_helpers.js`).
+
+A user without the permission `command-agent` gets no shell, on both planes.
+Every workspace talks to the agents with that command. The session ends, and
+the login screen says why: *Your user may not command the agents*. Up to
+1.7.12 that user got a shell with Scenarios only.
 
 `deploy-com.sh` / `deploy-ovh.sh` rsync `dist/` to each vhost on `artgins.com`,
 without the source maps: the build makes them `hidden` (kept in `dist/` to decode
@@ -61,7 +64,7 @@ The app ships **no endpoints and no credentials**. The control-center and BFF
 URLs come from the hostname (above); *Preferences → Diagnostics* only
 **displays** the resolved pair, read-only. What the browser persists is the
 operator's own state — theme, language, answer display mode, navigation mode,
-the scenario watched, selected nodes per workspace, the last-active
+selected nodes per workspace, the last-active
 tab, the command history and the shortkeys — as **gobj persistent attrs** on
 the `agent_config` service (`db_save/load_persistent_attrs`, wired in
 `src/main.js`, backed by `localStorage`).
@@ -116,7 +119,7 @@ ack plus the agent's asynchronous real answer). Each line carries the console's
 markers in `__md_iev__` (`console_node`, `console_seq`), echoed by both answers,
 and a console paints ONLY an answer that echoes its own: the link re-publishes
 every answer it gets -- C_APP's `my-permissions` at each session open and each
-`EV_PERMISSIONS_CHANGED`, the live view's `watch-scenario` -- and up to 1.1.6
+`EV_PERMISSIONS_CHANGED`, the fetches of the other tabs -- and up to 1.1.6
 every open console painted those as the answer to its own command.
 
 **Which node answered.** The agent returns the markers in its answer. A node
@@ -129,7 +132,7 @@ node uuid of the agent's session. `host` is only what the agent says of itself,
 so the panels do not use it.
 
 The control center also tells where it sent each request. The first answer of
-`command-agent`, `stats-agent`, `info-machine` and `watch-scenario` (*"Command
+`command-agent`, `stats-agent` and `info-machine` (*"Command
 sent to 1 nodes"*) has the `data` `{agent_id, id, host}`: the `agent_id` that
 the panel gave (a hostname or a uuid), and the uuid of the node that got the
 request. This answer arrives before any answer of the node. `C_AGENT_LINK`
@@ -139,8 +142,7 @@ logout).
 
 Each panel asks `agent_link_answer_is_of_node(link, kw, node, panel)` before it
 takes an answer: the console, the terminal (also each frame of the terminal
-stream), the live view (also each pushed reading), Schemas, Users, the tree
-picker and the treedb adapter. `node` is the `agent_id` that the panel sends.
+stream), Schemas, Users, Files, the tree picker and the treedb adapter. `node` is the `agent_id` that the panel sends.
 The function returns true in these cases:
 
 - `id` is the uuid that the control center sent the last request of `node` to.
@@ -168,51 +170,37 @@ A panel that waits for an answer of the control center asks
 `agent_link_answer_is_cc_own(link, kw, panel)`, and drops a stamped one (one
 warning per minute, with the count):
 
-- Scenarios: the list (`scenarios`).
-- The live view: the answers of `scenarios`, `save-scenario`,
-  `delete-scenario`, `run-scenario` and `scenario-runs` (its kinds `cc_*`, and
-  these come only on the link of the control center), and the dispatch acks
-  of `command-agent` and `watch-scenario`.
 - Nodes: the node list and the record of a node (`list-agents`).
 - The tree picker: the node list.
 - `C_APP`: the nodes alive (`list-agents`) and `my-permissions`.
 
 Up to 1.5.9 these panels took any answer with their keys, also the answer of a
-node that the client asked something. Then its scenario was the one watched, and a scenario with an `agent_url` connected there with the access
-token of the user. Or its data was the permissions of the user, or the node
-list. With a control center before 7.33.0 nothing is stamped, and every answer
+node that the client asked something. Then its data was the permissions of
+the user, or the node list. With a control center before 7.33.0 nothing is stamped, and every answer
 is taken, as before.
 
-**A link takes events from its own transport only.** The console has two
-transports: the `C_IEVENT_CLI` of `agent_link` to the control center
-(`agent_iev`), and the one of `monitor_link` to the agent of a direct scenario
-(`monitor_iev-<n>`, see *Scenarios*). `C_IEVENT_CLI` gives a frame to the
-service that the frame names, whatever connection it came by, and the peer
-writes that name. The events of the two links are public, so each transport
-reaches the other link by its name. Up to 1.5.9 each link re-published such a
-frame to its panels as a frame of its own transport. So a node of the control
-center reached the live view of a direct scenario through `monitor_link`, and
-the direct agent reached the panels of `agent_link`. There an answer with no
-stamp passes as the answer of the control center, and a dispatch answer with no
-stamp teaches the link a node. Now `agent_link` and `monitor_link` take each event
-of a transport only when its `src` is their own `C_IEVENT_CLI` (their attribute
-`iev`). Both check the events of the session (`EV_ON_OPEN`, `EV_ON_CLOSE`,
-`EV_ON_OPEN_ERROR`, `EV_ON_ID_NAK`), the answers (`EV_MT_COMMAND_ANSWER`,
-`EV_MT_STATS_ANSWER`) and `EV_YUNO_STATS`. `agent_link` also checks
-`EV_TTY_OPEN`, `EV_TTY_DATA`, `EV_TTY_CLOSE`, `EV_PERMISSIONS_CHANGED` and
-`EV_SCENARIO_RUN_ENDED`. They drop the others with a WARNING, one a minute for
-each link, with the count of the drops:
+**A link takes events from its own transport only.** `C_IEVENT_CLI` gives a
+frame to the service that the frame names, whatever connection it came by, and
+the peer writes that name. The events of `agent_link` are public, so the
+transport of any other link of the yuno reaches it by its name. Up to 1.5.9 the
+link re-published such a frame to its panels as a frame of its own transport.
+There an answer with no stamp passes as the answer of the control center, and
+a dispatch answer with no stamp teaches the link a node. Now `agent_link` takes
+each event of a transport only when its `src` is its own `C_IEVENT_CLI` (its
+attribute `iev`, named `agent_iev`). It checks the events of the session
+(`EV_ON_OPEN`, `EV_ON_CLOSE`, `EV_ON_OPEN_ERROR`, `EV_ON_ID_NAK`), the answers
+(`EV_MT_COMMAND_ANSWER`, `EV_MT_STATS_ANSWER`), `EV_TTY_OPEN`, `EV_TTY_DATA`,
+`EV_TTY_CLOSE` and `EV_PERMISSIONS_CHANGED`. It drops the others with a
+WARNING, one a minute, with the count of the drops:
 
 ```
-C_AGENT_LINK^agent_link: EV_MT_COMMAND_ANSWER from 'C_IEVENT_CLI^monitor_iev-1', not from this link's transport (list-agents): dropped (1 since the last warning)
-C_MONITOR_LINK^monitor_link: EV_YUNO_STATS from 'C_IEVENT_CLI^agent_iev', not from this link's transport: dropped (1 since the last warning)
+C_AGENT_LINK^agent_link: EV_MT_COMMAND_ANSWER from 'C_IEVENT_CLI^other_iev-1', not from this link's transport (list-agents): dropped (1 since the last warning)
 ```
 
-`monitor_link` defines its three public events in every state, so a frame
-that comes when it has no link is the same drop, not an *"Event NOT DEFINED in
-state"* ERROR. `src/c_agent_link.answered_by.wiring.test.js` and
-`src/c_monitor_link.bff.test.js` hold the rule. The views of Schemas get the
-same rule from gobj-ui (see *Schemas*).
+`src/c_agent_link.answered_by.wiring.test.js` holds the rule. Up to 1.7.12 the
+console had a second transport, the direct link of a scenario to an agent
+(`monitor_link`), which took events by the same rule. The views of Schemas get
+the same rule from gobj-ui (see *Schemas*).
 
 **The stack of an answer is the node's.** The control center relays the
 `__md_iev__` of an agent as it is, so a node writes the `command_stack` of its
@@ -250,440 +238,6 @@ command-yuno id=<yuno> service=<treedb> command=print-tranger expanded=1
 // a stub at topics`users: "this part cannot be loaded here"
 command-yuno id=<yuno> service=<treedb> command=print-tranger expanded=1 path=topics`users
 ```
-
-## Scenarios: yunos watched, and run, together
-
-**A link to a scenario**: `#/scenarios/live/<id>` opens the saved scenario
-`<id>` (after the login, which keeps the hash). **A user who may see one
-scenario only** (a role scoped by `scenario_id`, SDK 7.27.15): the control
-center answers `my-permissions` before the shell is built, and without
-`command-agent` the shell is Scenarios only -- its list (that scenario alone)
-and the live view, watched with `watch-scenario` (the control center builds the
-agents' watch); the actions need `run-scenarios` on it, edit and delete
-`write-scenarios`. The controls of a scenario say what they run in their
-tooltip, and the charts of a stopped or paused one hold its last run.
-**Permissions follow without a reload** (1.0.0, SDK 7.27.16): the control
-center publishes `EV_PERMISSIONS_CHANGED` when a role changes or is given or
-taken; the link subscribes to it on the service `controlcenter`, C_APP asks
-`my-permissions` again, the live view builds its controls again and the list
-is read again; a user who goes from watching to commanding the agents gets
-the other shell, whose brand goes to `/scenarios/list` (1.1.7; it went to
-`/commands/nodes`, which that shell does not have). `scripts/qa.mjs --check permlive` (with `QA_PERM_OFF` /
-`QA_PERM_ON` commands that take and give the role) checks it on the page.
-
-A **scenario** is a set of yunos — the ones a test involves, or just the ones
-worth watching together —, how the messages flow between them and the
-commands of its actions. The control center keeps them
-(`treedb_controlcenter`, SDK 7.25.14; see its README), so every operator sees
-the same ones. The workspace (`/scenarios`) has three fixed tabs:
-
-- **Scenarios** (`C_SCENARIOS`, `/scenarios/list`): the ones the control
-  center keeps (`scenarios`). Each row is one line high, and a long
-  description is cut. A click on the name of a scenario opens it in the live
-  view. The name is a control: Enter or Space opens it too, and the scenario
-  watched is underlined. A click on the rest of the row opens a popup with
-  what the scenario holds (description, group, node, yunos, links, actions,
-  `max_run`, runs, created and updated), and its button opens it (1.7.8). A
-  control center older than 7.25.14 answers "command not available", and the
-  tab says it keeps none.
-- **Yunos** (`C_STATS_NODES`, `/scenarios/yunos`): the nodes→yunos tree.
-  Ticking yunos makes them the scenario watched, as **cards** with every
-  counter of each — what the Statistics workspace was, before it became a
-  kind of scenario (gui_agent 0.29.0).
-- **Live** (`C_AGENT_MONITOR`, `/scenarios/live`): the scenario watched, as a
-  **graph** of the yunos in the order the messages flow (left to right), each
-  card with its cpu %, its resident memory (`mem_rss_kb`), the free space of
-  the FULLEST filesystem it writes to (`disk_min_free_percent`, its path and
-  size in the row's title; warning under 20 % free, danger under 10 %), its
-  messages per second in and out, its queue when its
-  service reports one (`msgs_in_queue`) and what the agent says of it -- the
-  memory still available on each NODE is in the status line, once per node
-  (`mem_node_available_percent`, same thresholds; 1.0.9, SDK 7.28.4+, an
-  older yuno shows "–"); the
-  edges carry the messages per second through them; beside it the **charts**
-  (`C_YUI_UPLOT`), messages per second, messages in queue (when a yuno has a
-  queue), cpu, memory (MB, RSS) and disk (% free of the fullest filesystem),
-  over 5 to 60 minutes, in a grid of columns of at least 22rem -- under the graph
-  when the graph's width plus 24rem does not fit (a phone, a tablet, a
-  scenario of many columns; 1.0.7). The series of each chart (which yuno each
-  line is, its value under the cursor, a click hides or shows it) are folded
-  behind a **Series** toggle with their count. A click on a card highlights it, the
-  cards linked to it and their links (1.0.6); again, the empty canvas or
-  Escape clears it. Or as **cards** (`view.mode`, and a selector in the
-  toolbar).
-
-The scenario watched is kept in `C_AGENT_CONFIG` (`monitor_scenario`) with
-where it came from (`monitor_source`: `saved` in the control center,
-`selection` of the tree, or `local` to this browser). The list, the tree and
-the live view's editor all change it by writing it there
-(`EV_MONITOR_SCENARIO_CHANGED`), and the live view shows whatever is written.
-These two attributes are persistent: they live in the `localStorage` of the
-site, key `persistent-attrs-C_AGENT_CONFIG^agent_config`. So the browser
-shows the last scenario opened even when the control center no longer keeps
-it (it was deleted there, or the control center moved to another machine).
-When the control center answers *"scenario not found"* for the scenario shown
-as its own, the view keeps it as what it is, a copy in this browser, and says
-so in the status line. The url stops naming it, and saving it puts it back in
-the control center (1.7.6).
-
-**Hide the disabled yunos** (1.7.7). A scenario of a bench keeps the yunos of
-every test, and the ones of the test that is not running are disabled on their
-node. The eye button of the toolbar hides them: a yuno that its agent reports
-as disabled has no card, in the graph and in the cards, and the graph is laid
-out with the links of the yunos shown. A yuno that is enabled again is drawn
-again at the next reading of the states. The choice is a setting of this
-browser (`monitor_hide_disabled`), for every scenario.
-
-A scenario, as the control center keeps it and as the editor writes it:
-
-```json
-{
-    "id": "stress-demo",
-    "description": "sim_load -> gate -> db_events, both nodes",
-    "node": "node-a",
-    "yunos": [
-        {"key": "sim",      "id": "gen1",   "service": "sim_load", "rate": "tx"},
-        {"key": "gate_a",   "id": "7601",   "label": "gate",
-         "queue_service": "__output_side__"},
-        {"key": "events_a", "id": "7501",   "label": "db_events"},
-        {"key": "gate_b",   "id": "7601",   "label": "gate", "node": "node-b"},
-        {"key": "events_b", "id": "7501",   "label": "db_events", "node": "node-b"}
-    ],
-    "links": [["sim", "gate_a"], ["gate_a", "events_a"], ["gate_b", "events_b"]],
-    "actions": {
-        "start":  [{"yuno": "sim", "command": "set-interval interval=2000"},
-                   {"yuno": "sim", "command": "set-clients clients=10"},
-                   {"yuno": "sim", "command": "resume-load"}],
-        "pause":  [{"yuno": "sim", "command": "pause-load"}],
-        "resume": [{"yuno": "sim", "command": "resume-load"}],
-        "stop":   [{"yuno": "sim", "command": "set-clients clients=0"}],
-        "report": [{"yuno": "gate_a", "service": "__yuno__", "command": "view-config"}]
-    },
-    "view": {"mode": "graph"}
-}
-```
-
-`node` is the scenario's default, and a yuno carries its own when they are on
-several nodes; each command then goes as `command-agent agent_id=<node>
-cmd2agent=<line>` on the console's own control-center link: several nodes at
-once, no token leaving the BFF, and no need for the node's agent to serve a
-certificate a browser trusts. `key` names a yuno in `links` and `actions`
-(default: its id), and is needed when two nodes carry the same id. `rate` is
-the direction plotted as the yuno's throughput: `rx` (default) or `tx` (a
-generator). `service` names the service whose counters are read (default: the
-yuno's role), and is the service a step goes to when it names none.
-`queue_service` (1.0.4, SDK 7.27.21) names the service whose stats hold the
-yuno's output queue when it is not `service`: a gate's queue towards its
-store is in `__output_side__`, answered per output gate and summed
-(`queue_in_stats()`). A queue that is not empty is painted in the warning
-colour.
-
-A yuno may carry a **switch** (1.1.3, SDK 7.28.6): its graph card gets an
-on/off switch, so one generator is turned on or off by hand while the others
-keep going -- to climb the load one fleet at a time. Its `on` and `off` are
-steps as those of an action; a step that names no `yuno` goes to the switch's
-own:
-
-```json
-{"key": "gen2", "id": "gen2", "service": "sim_load", "rate": "tx", "node": "node-a",
- "switch": {
-     "on":  [{"command": "set-clients clients=100"}, {"command": "resume-load"}],
-     "off": [{"command": "pause-load"}, {"command": "set-clients clients=0"}]
- }}
-```
-
-The switch shows ON while the yuno's throughput (`rate`) is not zero -- what
-the yuno does, not what was last clicked. A click runs the other one at once,
-with no confirmation, through the control center (`run-scenario action=on|off
-scenario_yuno=gen2`); its title says what a click does, or why it cannot be
-used now. `on` is offered only while the scenario RUNS, so the `max_run` stop
-is always there to stop it; `off` in any state. A switch run changes neither
-the state of the scenario nor its max_run, and is listed in its Runs; the
-scenario's `stop` is what turns every switch off, so it must name them too.
-A user who may not run the scenario (`run-scenarios` on it, or `command-agent`
-for one run from here) still sees the switch -- it says whether the yuno is
-on -- but disabled, its title saying why (1.1.7; it was enabled, and a click
-sent a `run-scenario` the control center refused).
-`view.node_labels` gives a node the short name the view shows it by (cards,
-status line, memory tags, chart series, confirmations; 1.1.4), with its full
-name in the title: `"view": {"mode": "graph", "node_labels": {"node-a":
-"a", "node-b": "b", "node-c": "c"}}` (16 characters at most).
-
-`links`
-gives the columns of the graph; each group of yunos that exchange messages is
-laid out as its own horizontal band. The validator (`monitor_helpers.js`)
-applies the rules of the control center's `save-scenario`, and names what is
-wrong and where. The old form kept in browsers before 7.25.14 — a `name`, and
-a `test` block of one yuno — is read and turned into this one.
-
-**With `agent_url` it talks to the agent DIRECTLY**, not through the control center:
-`C_MONITOR_LINK` (named service `monitor_link`) opens its own `C_IEVENT_CLI` to
-`agent_url` (remote role `yuneta_agent`, service `agent`). The console's
-session is the BFF's httpOnly cookie, which never reaches another host, so the
-link asks the BFF for the access_token (`POST /auth/token`) and puts it in the
-identity card. **That needs `expose_access_token: true` on this plane's BFF.**
-The option lets the page read the access token, so a BFF that serves gui_agent
-turns it on only when its operators use direct scenarios. Set it in the `kw` of
-the BFF's `C_AUTH_BFF`, together with the origin of the page:
-
-```json
-"expose_access_token": true,
-"allowed_origin":      "https://<host>"
-```
-
-The BFFs of the two planes in the table of *Where it is served*, above, have it off: `auth_bff` 1806
-since its config v5 (2026-12-03, it was on from v3, 2026-09-29), and
-`auth_bff` 1807 never sets it. So on these planes a direct scenario does not
-connect, and the rest of gui_agent works. Without the option the BFF answers
-`/auth/token` with `404 unknown_endpoint`, and the view says *"The login server
-does not hand the access token to this console (expose_access_token is off),
-so it cannot go to an agent directly"*.
-
-The request has the deadline of every call to the BFF (15 s, headers and body): a BFF that
-does not answer in time is said as unreachable, and the link does not wait
-for it. The token is renewed whenever the login rotates the cookies, and once
-after an identity NAK (an expired token); a second NAK in a row is a refusal of the user by
-that agent, and the view says that too (the link stops hearing that transport
-and the login at once, and drops the transport on the next turn). Only the answer of the last token asked
-for is taken: a token of a link dropped before it came (the session ended,
-another agent was picked) never opens the next link, and a renewal answered
-late never replaces a newer one. Two conditions on the agent: the user
-has to be in its authz, and its port 1993 must serve a certificate the
-BROWSER trusts — `agent.example.com` with a public CA does; an agent still serving the
-self-signed `yuneta_agent.yuneta.io` cannot be reached from a browser.
-
-The control center decides which `agent_url` a saved scenario can have. Each
-operator who opens the scenario sends the access token to that url. A control
-center after 7.32.13 saves an `agent_url` only when its host is a host of a
-node that it accepted. The host of a node is the hostname that the node had
-when it was accepted, by `accept-node` or by an enrollment (`accepted_hostname`), or the address that its
-agent connected from then (`accepted_address`). `list-nodes` shows them in the
-columns *Accepted Hostname* and *Accepted Address*. The hostname that the node
-gives now, and the address that it connects from now, do not count: a node can
-change both. These hosts are never a host of a node, also when a node gives
-one as its hostname:
-
-- A loopback host: `localhost`, `127.0.0.1`, `127.1`, `[::1]`.
-- A host with a label that starts with `xn--` (punycode, which a browser
-  decodes: `xn--localhost-` is `localhost`).
-
-A user with the permission `scenario-any-agent-url` saves any url. The
-validator of the editor accepts any `ws://` or `wss://` url. When the control
-center refuses the save, the editor shows its comment:
-
-```
-controlcenter^cc: scenario 't2': agent_url host 'other.example.com' is no node accepted here (its hostname or its address): saving it needs 'scenario-any-agent-url'
-```
-
-A node that an earlier control center (7.32.13 or before) accepted has no
-accepted hostname and no accepted address. After the upgrade, the control
-center refuses to save a scenario that names such a node, by its hostname or
-by its address, until an operator runs `accept-hostname` for that node
-(permission `manage-nodes`). Run it once for each node that a direct scenario
-uses, with `hostname=`, `address=` or both. Write again the hostname that the
-node gives now (column *Hostname* of `list-nodes`) and the address that it
-connects from now (column *Address*, without its port):
-
-```
-accept-hostname node_id=<uuid> hostname=web-02
-accept-hostname node_id=<uuid> address=203.0.113.20
-accept-hostname node_id=<uuid> hostname=web-02 address=203.0.113.20
-```
-
-A scenario that was saved before the upgrade keeps its `agent_url` until
-somebody saves it again. A scenario kept only in the browser (a control center
-without scenarios) is not checked: it connects with the token of the user who
-wrote it.
-
-**Each reading** is a `list-yunos` plus, per yuno, two `stats-yuno`: one with
-`service=__yuno__` for its `cpu` (the yuno computes it every second, % of one
-core) and one to its own service for the message counters. `service` travels
-INSIDE the command line (`stats-yuno service=__yuno__`), never in the kw:
-`C_IEVENT_CLI` reads `kw.service` as the service the command is ADDRESSED to,
-and the request would land on the agent's own `__yuno__`. A yuno's own
-`rxMsgsec`/`txMsgsec` is used when its service reports one (an application
-service such as an application's gates or the control center of SDK 7.25.21
-computes it on its own timer, whoever reads; a `C_IOGATE`/`C_CHANNEL` below
-a service still computes its own on the reading, so two readers disturb it);
-otherwise the rate is
-derived from the `rxMsgs`/`txMsgs` counters with a monotonic clock. A figure
-that did not arrive since the previous reading is a GAP in the chart, not the
-old value drawn again.
-
-**The readings are pushed, or polled — per node** (0.26.0–0.27.0). The view
-asks each node's agent for `watch-yuno-stats ids=… period=…` and the agent
-SENDS every reading as `EV_YUNO_STATS` (state, cpu, service stats of each
-yuno) every 1–30 s (default 2 s), directly or relayed by the control center
-(`C_AGENT_LINK` re-publishes it; the node is told by the `monitor_node` the
-watch was tagged with). The requester says it takes the pushes with
-`__relays__: ["EV_YUNO_STATS"]` in the kw: the view writes it on every
-watch, direct (0.29.6) and through the control center (0.29.7), and an agent
-of SDK 7.25.21 or later refuses a watch without it. A control center of SDK
-7.25.21 or later passes it on to the agent only when the client wrote it, so
-with that control center an older gui_agent is refused the watch and polls. A
-control center older than `watch-scenario` refuses it once per node; each node
-is then watched with the agent's own line through `command-agent` (1.1.7: only
-the first was, and the others showed *no answer* until the next renewal). The watch is renewed every third of the `ttl` the
-agent answers (behind a control center the agent never sees the browser
-leave); a hidden tab stops it, a visible one asks again, and Disconnect,
-leaving the workspace or switching to another scenario stop it too
-(0.29.3: before, a watch behind the control center pushed on until its `ttl`). A node whose
-agent is older than the command, or whose control center does not relay the
-event, refuses the watch, and the view POLLS that node — per tick a
-`list-yunos` and two `stats-yuno` per yuno, the deliberate exception to the
-no-polling rule approved for this view on 2026-09-29. Either way a periodic
-timer closes each period into a row of the history, only while connected and
-while the tab is the visible one.
-
-**Each card can be paused, or read once** (0.29.94). In the cards mode every
-card has two buttons in its head: **pause/resume** its readings and **read
-once**. A paused yuno leaves its node's watch: the agent keeps one watch per
-requester and the next replaces it, so the watch is asked again without that
-yuno, and a node with no live yuno left is asked to stop (`watch-yuno-stats
-stop=1`), once. A paused yuno is not polled either. Its card keeps its last
-figures and shows a *Readings paused* tag, and so does its node in the
-graph mode (0.29.105): figures that are not live never pass for live ones
-there either. A reading of it that the watch
-before the pause still pushes is dropped. **Read once** asks for that yuno
-only: `list-yunos id=<id>` and its two `stats-yuno`, live or paused. With the
-card paused and the Developer window's traffic in the **Line** view, each
-click shows exactly three requests and three answers. The pause is kept per
-yuno (node, id, service) for the session only. A new scenario that still
-holds the yuno keeps it, for example after one more tick in the tree.
-
-**Each card opens the gobj tree of its yuno** (0.29.95). The third button of a
-card opens a window with the yuno's gobjs: what each one IS (gclass, role) and
-what it is DOING (running, playing, FSM state), on gobj-ui's
-`C_YUI_GOBJ_TREE_JS` in its `remote` mode. `C_AGENT_YUNO_TREE`, a child of the
-live view with one per open window, answers what the tree asks for with
-commands to the yuno (`command-yuno id=<id> service=__yuno__ command=...`),
-sent on the live view's own transport, directly or through the control center:
-
-- **The tree:** `view-gobj-tree options=[...]`, with `get-gclass-trace` and
-  `get-global-trace`. The options name the fields the view reads, because
-  the command's default leaves out `gclass` and `fullname`, and an empty
-  list means every attribute of every gobj. The status line counts the gobjs
-  that trace something **of their own** and the gclasses that trace. A
-  `main()` turns some gclass traces on by default (`C_TCP connections`), so
-  a count that included them would be every connection of the yuno.
-- **A card's trace levels:** `info-gclass-trace gclass=G`,
-  `info-global-trace`, `get-gclass-trace gclass=G` and `get-global-trace`.
-  Each scope is set where it belongs (0.29.101, gobj-ui 7.27.27):
-  - the **card** sets the traces of *this gobj* only, one box per level
-    (`set-gobj-trace gobj=<full name> level=L set=1|0`);
-  - the **gclass viewer** (the card's GClass button) sets them for *every
-    gobj of the gclass* (`set-gclass-trace gclass=G level=L set=1|0`);
-  - the tree's **traces of the yuno** set them for the whole yuno
-    (`set-global-trace level=L set=1|0`), and then the root's gclass is read
-    again, because its answer carries the yuno's levels.
-
-  After a set, the tree and the levels are read again: the boxes show what
-  the backend answers, not the click.
-- **The GClass button:** `view-gclass gclass=G`. This is the backend's
-  class, not a same-named one of the browser.
-
-What survives a restart of the yuno: a gclass trace and a global trace are
-saved by the yuno and set again at start-up. A gobj trace on a **named
-service** is saved under the service's name and set again at start-up too
-(SDK 7.27.3+). A gobj trace on any other gobj lasts until the yuno ends. The
-card and the gclass viewer each say which case applies (gobj-ui 7.27.28).
-The traces go to the yuno's log on its node, not to the Developer window.
-Nothing is read on a clock. A request made outside a session is answered at
-once with an error.
-
-Each request goes to the node of the tree's **own** yuno. A window closes
-when its yuno leaves the scenario, and also when the scenario changes so
-that its key names another yuno: another node, id or service, or another
-agent or control center (0.29.105). Before that, a tree kept open across
-such a change sent its commands to the yuno of the other node, and a
-`set-gclass-trace` there is saved. Each window is named by its card, so two
-cards of one yuno (two services) open two windows.
-
-**Actions** (0.24.0; run by the control center since 0.29.0). A scenario that
-declares actions gets their buttons — **Start**, **Pause**, **Resume**,
-**Stop**, **Report**, one per action declared — and **Restart** whenever it
-can stop AND start: stop, every yuno of the scenario asked to zero its
-counters (`stats-yuno stats=__reset__`), the history cleared, start — in
-PHASES since 0.29.3, each sent only when every answer of the one before has
-come (a reset that lands after the start would zero the new run's first
-figures). A step or a reset counts once, and only from the node and the yuno
-that it was sent to: a second answer, or an answer with the key of a yuno of
-another node, is dropped with a WARNING. A reset that fails (a yuno that does not run) does not stop the
-restart; anything else that fails ends it there. One control at a time: the
-buttons are off while one runs, every request carries the control's number,
-and an answer of another one is dropped. A control run from here that is not
-answered in 30 s per phase, or whose link drops, says so (*no answer in
-time*, *interrupted*) instead of staying "running". The buttons also fit
-the scenario's STATE (1.0.8), the one the control center's runs report:
-Start only a stopped scenario, Pause only a running one, Resume only a paused
-one, Stop one that runs or is paused, Restart and Report in any state; all
-off out of session and while the state is being read. A disabled button's
-title says why. A run in flight of another console, or the stop of a
-`max_run`, turns them all off (1.1.1, with SDK 7.28.4+: `run_in_flight` of
-`scenarios`, read when the view opens and after every run that ends). A run
-that starts while the view is open is seen only when it ends, so a control
-sent meanwhile is still refused by the control center (*a run is in flight,
-one at a time*). While a scenario with a `max_run` runs or is paused, the
-status line says when the control center stops it (*stops at 14:32*, from
-`stop_at` of `scenarios`). When the control center gave that stop up after
-ten tries that did nothing (`stop_given_up: true` and no `stop_at`, SDK
-7.30.19+), a red tag says *max_run stop given up* instead (1.3.9): the
-scenario runs on until a user stops it, or a save of it tries the stop again.
-Each step is
-`command-yuno id=<yuno> [service=<service>] command=<command>`; nothing about
-any particular generator is written in the view. Every control is confirmed
-in a dialog that lists the commands it will send (stop and restart in red),
-and says who runs them:
-
-- a scenario the control center KEEPS is run by it (`run-scenario
-  scenario_id= action=`): the steps one after the other, a step that fails or
-  does not answer ending the run, and the run written (who, when, the answer
-  of every step). **Runs** lists them, newest first.
-- any other one — kept in this browser, the yunos ticked, or a direct one — is
-  run from here: every step sent at once, and no run kept.
-
-What the last action answered, step by step, opens in a dialog (the ⓘ next to
-the answer) — for a **Report**, which only asks, that is all it is for. The
-controls work only while monitoring; a dialog answered after the link dropped
-sends nothing and says so. A command is a name followed by `key=value`
-parameters without spaces, because it travels inside a command line — and
-none named like a parameter of `command-yuno` or a column of the agent's
-`yunos` topic (`id`, `service`, `date`, `yuno_name`...), which would select
-another yuno, nor any whose name starts with `__` (`__md_iev__`,
-`__username__`...), which the agent would set over what the framework writes
-(the routing of the answer, the user the control center stamps): the editor
-refuses both as the control center does (0.29.6, SDK 7.25.21).
-
-Every request also carries the GENERATION of the scenario shown: a reading
-asked for the scenario shown before, or still pushed by its watch, is dropped
-instead of landing on a card with the same key. Two
-things the controls do not do: put the generator back where it was (write a
-`stop` that restores it if that matters), and zero the counters of a service
-that does not honour `__reset__`.
-
-**Saving and deleting.** *New* opens the editor with a template; the pencil
-opens it with the scenario watched. *Save* writes it to the control center
-(`save-scenario`), asked first when the name is not the one watched (a
-scenario with that name is replaced); a control center that keeps none makes
-it a scenario of this browser. *Delete* (a saved one only) asks in red and
-takes its runs with it. A save of the scenario watched carries the revision
-it was read at (0.29.4, SDK 7.25.16): when somebody else saved it meanwhile,
-the control center refuses it and the editor says so -- open it again from
-the list and write the change over what it has now.
-
-**Links proposed from the configs** (0.25.0). While monitoring, the scenario
-editor's *Propose links* asks every yuno for its `view-config` and proposes the
-`links`: A → B when A connects to a port B listens on, reading the naming
-convention of the yuno configs (listen `__input*_url__` / `__top*_url__`,
-connect `__output*_url__` / `target_url`). A connection to a local address is
-looked for on the same node, any other host on every node, by port. It
-rewrites only the links of the text being edited, and says which yunos did
-not answer; the operator reviews and saves. It is a proposal because the
-config is not always what runs — the stress generator's persisted `target_url`
-overrides its config.
-
-What it does not record: the PEAKS of a run (the console measures the rates,
-not the control center).
 
 ## Handing the backends to the TreeDB GUI
 
@@ -1239,9 +793,9 @@ not, protected (a seed role). A click opens its **sheet**:
 | save | `update-node topic_name=roles record={...}`: every column the sheet edits, nothing else (users and child roles are links) |
 | delete | `delete-node topic_name=roles record={id}` |
 
-So letting a user run a scenario it can only watch is a role, not a code
-change: with `load-test-viewer` (read) and `load-test-operator` (read and run)
-in the store, the user's sheet gives or takes the second with one checkbox.
+So a permission given or taken is a role, not a code change: with
+`load-test-viewer` (read) and `load-test-operator` (read and run) in the store,
+the user's sheet gives or takes the second with one checkbox.
 `scripts/qa.mjs --check roles` reads the view; `--check roleswrite` creates,
 edits and deletes a `qa-tmp-*` role and leaves the store as it found it.
 
@@ -1349,14 +903,12 @@ view that does not own it — which is exactly what these names exist to prevent
 | `NODES_` | `C_NODES` — the flat node picker |
 | `STATNODES_` | `C_STATS_NODES` — the nodes→yunos tree picker |
 | `USERS_` | `C_AGENT_USERS` — the users of one yuno |
-| `SCENARIOS_` | `C_SCENARIOS` — the scenarios of the control center |
-| `MONITOR_` | `C_AGENT_MONITOR` — the live view of a scenario (graph and cards) |
 | `TTY_` | `C_AGENT_TTY` — the terminal |
 | `TREEDB_`, `TREEDB_VIEW_` | `C_AGENT_TREEDB` (the tab) and `C_AGENT_TREEDB_VIEW` |
 | `ACCOUNT_`, `PREF_`, `SK_`, `ABOUT_`, `DIAG_` | `C_ACCOUNT_VIEW` — its four sections |
 
 They are primarily debug aids, but styling them is fine where useful (the
-`.CONSOLE_INPUT_ROW` and `.MONITOR_CARD` rules in `src/app.css`). Tabulator cells
+`.CONSOLE_INPUT_ROW` and `.STATNODES_TABLE` rules in `src/app.css`). Tabulator cells
 are drawn from HTML strings by formatters, so their names live in those strings
 (`NODES_HOST`, `STATNODES_YUNO`, `USERS_NAME`).
 
@@ -1491,24 +1043,22 @@ const field = role_input;                                    // fails: its calls
 
 The phased build-out is **done**: scaffold (shell + nav), the Commands console,
 BFF/OIDC authentication, the PTY Terminal, the Schemas editor, the Users
-workspace and the Scenarios all ship. What is open:
+workspace and Files all ship. The Scenarios shipped too, and left in 1.8.0 for
+the deploy center. What is open:
 
 | Open item | Note |
 |---|---|
 | **Operating yunos from the GUI** | The agent's own job — `kill-yuno` / `run-yuno` / `play-yuno`, binaries, configs, snaps — is reachable only by TYPING into Commands. The one exception is the Schemas tab's *Apply*, which drives the restart itself. A workspace over the existing nodes→yunos tree is the natural home. |
 | **Counters *Reset* on app gclasses** | `stats-yuno stats="__reset__"` only lands where the gclass honours it; counters kept in private fields behind `mt_reading` need their own `mt_stats(__reset__)`. Backend work, not a GUI bug. |
-| **The peaks of a scenario run** | The control center records every step of a run, not the rates the console measured while it ran. |
 | **Terminal key bar on iOS / old Android** | Browsers without `interactive-widget=resizes-content` still overlay the on-screen keyboard; the bar needs pinning to `visualViewport` there. |
 
 ## Status
 
-**Live**, in **five primary workspaces** — **Commands** (`C_AGENT_CONSOLE`),
+**Live**, in **four primary workspaces** — **Commands** (`C_AGENT_CONSOLE`),
 **Terminal** (`C_AGENT_TTY`, xterm.js over the agent PTY), **Schemas**
 (`C_STATS_NODES` tree picker + `C_AGENT_TREEDB`, the gobj-ui treedb editor over
-the routing adapter), **Users** (`C_STATS_NODES` tree picker +
-`C_AGENT_USERS`) and **Scenarios** (`C_SCENARIOS` list, the tree of yunos,
-`C_AGENT_MONITOR` live view: see the section above), and on the `.ovh` plane
-**Files** (`C_AGENT_FILES`, see the section above). Preferences left the rail
+the routing adapter) and **Users** (`C_STATS_NODES` tree picker +
+`C_AGENT_USERS`), and on the `.ovh` plane **Files** (`C_AGENT_FILES`, see the section above). Preferences left the rail
 for the avatar menu (`/preferences`). **Commands** and **Terminal** share the
 flat pattern: a node-picker tab (`C_NODES`) plus one closable tab per selected
 node. Commands/Schemas/Users require agent **≥ 7.7.0**; Terminal works on any
@@ -1519,9 +1069,7 @@ treedbs and declares them as a **tree of nodes** (`C_YUI_NODE` rooted at the
 tab's route, one `link` child per treedb whose viewer is
 `C_AGENT_TREEDB_VIEW`), `treedb_system_schema` first; how that depth is drawn
 — stacked strips, a "← yuno", or a breadcrumb — is the operator's choice in
-**Preferences → Navigation** and applies to the open tabs live. The counters
-of a set of yunos, which the Statistics workspace showed until 0.29.0, are now
-the **cards** of a scenario: tick the yunos in the Scenarios tree. Selecting a
+**Preferences → Navigation** and applies to the open tabs live. Selecting a
 tab focuses its input (Commands) / xterm (Terminal); node tabs carry a
 green/red connection dot; the last-active tab is remembered per workspace.
 Commands and Terminal both carry a per-tab **font-size** control (temporary)

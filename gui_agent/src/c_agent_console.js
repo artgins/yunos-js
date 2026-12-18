@@ -2268,8 +2268,7 @@ function ac_json_expand_path(gobj, event, kw, src)
 
 /***************************************************************
  *  Command answer. The shared link re-publishes EVERY answer it gets
- *  (C_APP's list-agents and my-permissions, the live view's
- *  watch-scenario and run-scenario, the other tabs' fetches): render
+ *  (C_APP's list-agents and my-permissions, the other tabs' fetches): render
  *  only the answers to OUR commands, which are the ones that echo this
  *  panel's markers in __md_iev__ (console_seq, or the "cache" purpose
  *  of the help fetch). An unmarked answer is somebody else's.

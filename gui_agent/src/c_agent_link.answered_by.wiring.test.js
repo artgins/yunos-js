@@ -5,8 +5,8 @@
  *      writes `__md_iev__.cc_answered_by` = {id, host} in every answer
  *      and stream of an agent that it relays, over whatever the agent
  *      wrote. And the first answer of a request that it sends to an
- *      agent (command-agent, stats-agent, info-machine, watch-scenario:
- *      "Command sent to 1 nodes") says in its `data` where the request
+ *      agent (command-agent, stats-agent, info-machine: "Command sent to
+ *      1 nodes") says in its `data` where the request
  *      went: {agent_id, id, host}. A panel addresses its node by its uuid
  *      OR by its hostname (C_NODES), so the link keeps, for each
  *      agent_id, the uuid of that answer, and agent_link_answer_is_of_node()
@@ -17,15 +17,15 @@
  *
  *      Only what the link's own transport hands it is the control
  *      center's: its answer events are public, so the transport of
- *      another link (the Monitor's direct link to an agent) delivers to
- *      "agent_link" whatever a node of it addresses there by name. Up to
+ *      another link (any other C_IEVENT_CLI of the yuno) delivers to
+ *      "agent_link" whatever a peer of it addresses there by name. Up to
  *      gui_agent 1.5.9 the link re-published it to the panels; with the
  *      stamps, an unstamped dispatch answer from there taught it a node,
  *      and an unstamped answer passed as the control center's own.
  *
  *      Until gui_agent 1.5.9 nothing looked at the stamp: a node that the
  *      client asked something could name another node in the keys that
- *      come back from it (console_node, monitor_node, a seq), and paint in
+ *      come back from it (console_node, a seq), and paint in
  *      that node's panel. In the unreleased work after it, the link
  *      learned the hostname of a uuid from the text lines of list-agents,
  *      where a node writes its own role: a node whose role held
@@ -61,8 +61,8 @@ const heard = [];
 const LINK_EVENTS = [
     "EV_ON_OPEN", "EV_ON_CLOSE", "EV_ON_OPEN_ERROR", "EV_ON_ID_NAK",
     "EV_MT_COMMAND_ANSWER", "EV_MT_STATS_ANSWER",
-    "EV_TTY_OPEN", "EV_TTY_CLOSE", "EV_TTY_DATA", "EV_YUNO_STATS",
-    "EV_PERMISSIONS_CHANGED", "EV_SCENARIO_RUN_ENDED"
+    "EV_TTY_OPEN", "EV_TTY_CLOSE", "EV_TTY_DATA",
+    "EV_PERMISSIONS_CHANGED"
 ];
 
 function iev_command_parser(gobj, command, kw, src)
@@ -92,8 +92,7 @@ beforeAll(() => {
         {mt_command_parser: iev_command_parser}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
     /*  The transport that a started link creates (open_link())  */
     gclass_create("C_IEVENT_CLI", [
-        ["EV_PERMISSIONS_CHANGED", event_flag_t.EVF_OUTPUT_EVENT],
-        ["EV_SCENARIO_RUN_ENDED",  event_flag_t.EVF_OUTPUT_EVENT]
+        ["EV_PERMISSIONS_CHANGED", event_flag_t.EVF_OUTPUT_EVENT]
     ], [["ST_SESSION", []]],
         {
             mt_create: (gobj) => {
@@ -206,7 +205,7 @@ describe("agent_link_answer_is_of_node", () => {
 
     test("a node addressed by its uuid: the dispatch answer names it so", () => {
         const link = new_link();
-        sent_to(link, "uuid-a", "uuid-a", "watch-scenario");
+        sent_to(link, "uuid-a", "uuid-a", "stats-agent");
         expect(agent_link_answer_is_of_node(link, answer({id: "uuid-a"}), "uuid-a", link)).toBe(true);
         expect(agent_link_answer_is_of_node(link, answer({id: "uuid-b"}), "uuid-a", link)).toBe(false);
         /*  A uuid that the panel names, with no request of it sent: a
@@ -237,7 +236,8 @@ describe("agent_link_answer_is_of_node", () => {
     test("only a dispatch answer that sent something teaches, and only of a dispatch command", () => {
         const link = new_link();
         cc_answer(link, "command-agent", {agent_id: "web-01", id: "uuid-a"}, {}, -1);
-        cc_answer(link, "scenarios", {agent_id: "web-02", id: "uuid-b"});
+        cc_answer(link, "my-permissions", {agent_id: "web-02", id: "uuid-b"});
+        cc_answer(link, "watch-scenario", {agent_id: "web-02", id: "uuid-b"});
         cc_answer(link, "command-agent", null);     /*  a control center before 7.33.0  */
         expect(agent_link_answer_is_of_node(link, answer({id: "uuid-a"}), "web-01", link)).toBe(false);
         expect(agent_link_answer_is_of_node(link, answer({id: "uuid-b"}), "web-02", link)).toBe(false);
@@ -332,8 +332,8 @@ describe("agent_link_answer_is_cc_own", () => {
 });
 
 describe("only what the link's own transport hands it", () => {
-    /*  The transport of another link: the Monitor's direct link to an
-     *  agent delivers to "agent_link" what a node of it addresses there.  */
+    /*  The transport of another link: any other C_IEVENT_CLI of the yuno
+     *  delivers to "agent_link" what a peer of it addresses there.  */
     let other = null;
 
     function link_with_panel()
@@ -355,7 +355,7 @@ describe("only what the link's own transport hands it", () => {
     }
 
     beforeAll(() => {
-        other = gobj_create_service("monitor_iev-1", "C_TEST_IEV", {}, yuno);
+        other = gobj_create_service("other_iev-1", "C_TEST_IEV", {}, yuno);
     });
 
     test("a dispatch answer from another transport teaches nothing and reaches no panel", () => {
@@ -366,7 +366,7 @@ describe("only what the link's own transport hands it", () => {
         const w = warnings().filter((m) => /not from this link's transport/.test(m));
         expect(w.length).toBe(1);
         expect(w[0]).toMatch(/EV_MT_COMMAND_ANSWER/);
-        expect(w[0]).toMatch(/monitor_iev-1/);
+        expect(w[0]).toMatch(/other_iev-1/);
         /*  The same from its own transport teaches, and is re-published  */
         dispatch_answer(link, iev, "web-02", "uuid-b");
         expect(agent_link_answer_is_of_node(link, answer({id: "uuid-b"}), "web-02", link)).toBe(true);

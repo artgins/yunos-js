@@ -11,12 +11,8 @@
  *        form says it in the language of the app, no socket is opened
  *        after that, and nothing lands undefined anywhere.
  *
- *      - The monitor's link to an agent: a NAK renews the token and the
- *        transport retries with it by itself; a second one gives up. A
- *        cookie refresh in between lands nowhere.
- *
  *      Driven through the real C_APP, C_AGENT_LOGIN, C_AGENT_LINK,
- *      C_AGENT_CONFIG, C_MONITOR_LINK, C_IEVENT_CLI and C_TIMER; the
+ *      C_AGENT_CONFIG, C_IEVENT_CLI and C_TIMER; the
  *      WebSocket, the BFF and the form are doubles.
  *
  *          Copyright (c) 2026, ArtGins.
@@ -61,7 +57,6 @@ const {
 const {register_c_agent_config} = await import("./c_agent_config.js");
 const {register_c_agent_link} = await import("./c_agent_link.js");
 const {register_c_agent_login} = await import("./c_agent_login.js");
-const {register_c_monitor_link} = await import("./c_monitor_link.js");
 const {register_c_app} = await import("./c_app.js");
 const {default: i18next} = await import("i18next");
 const {en} = await import("./locales/en.js");
@@ -147,7 +142,6 @@ beforeAll(async () => {
     register_c_agent_config();
     register_c_agent_link();
     register_c_agent_login();
-    register_c_monitor_link();
     register_c_app();
 
     gclass_create("C_TEST_YUNO", [], [["ST_IDLE", []]], {}, 0, [SDATA_END()], {}, 0, 0, 0, 0);
@@ -196,14 +190,13 @@ async function app_in_session()
 {
     const app = gobj_create_service("app", "C_APP", {}, yuno);
     const link = gobj_find_service("agent_link", true);
-    const monitor = gobj_find_service("monitor_link", true);
-    built.push(app, link, monitor);
+    built.push(app, link);
     gobj_start(app);
     await pass_time(10);
     /*  The app arms the developer window's log sink: take the log back.  */
     set_log_callback(log_sink);
     logged.length = 0;
-    return {app, link, monitor, login: gobj_find_service("agent_login", true)};
+    return {app, link, login: gobj_find_service("agent_login", true)};
 }
 
 describe("the control center refuses the identity", () => {
@@ -245,62 +238,6 @@ describe("the control center refuses the identity", () => {
         expect(login_screens[0].error()).toBe(`${es.translation["login failed"]}: ` +
             `${es.translation["authentication required"]}`);
 
-        const opened = sockets.length;
-        await pass_time(5 * 60 * 1000);
-        expect(sockets.length).toBe(opened);
-        expect(defects()).toEqual([]);
-    });
-});
-
-describe("an agent refuses the identity of the monitor's link", () => {
-
-    /*  The session is up, and so is the transport the Monitor opened.  */
-    async function linked()
-    {
-        const {monitor, login} = await app_in_session();
-        gobj_send_event(monitor, "EV_CONNECT", {url: "wss://node-a.example:1993"}, monitor);
-        await pass_time(10);
-        expect(gobj_current_state(monitor)).toBe("ST_LINKED");
-        const socket = sockets[sockets.length - 1];
-        expect(socket.url).toBe("wss://node-a.example:1993");
-        socket.open();
-        await pass_time(10);
-        return {monitor, login, socket};
-    }
-
-    test("once: the token is renewed, and the transport retries with it by itself", async () => {
-        const {monitor, socket} = await linked();
-        asked.length = 0;
-        const opened = sockets.length;
-
-        socket.ack(-1, "token expired");
-        await pass_time(10);
-        expect(asked).toEqual(["token"]);
-        expect(gobj_current_state(monitor)).toBe("ST_LINKED");
-
-        await pass_time(60 * 1000);
-        expect(sockets.length).toBeGreaterThan(opened);
-        expect(defects()).toEqual([]);
-    });
-
-    test("twice: it gives up, and a cookie refresh before the drop lands nowhere", async () => {
-        const {monitor, login, socket} = await linked();
-        socket.ack(-1, "token expired");
-        await pass_time(60 * 1000);
-        const retry = sockets[sockets.length - 1];
-        expect(retry).not.toBe(socket);
-        retry.open();
-        await pass_time(10);
-        asked.length = 0;
-
-        retry.ack(-1, "no authz");
-        expect(gobj_current_state(monitor)).toBe("ST_IDLE");
-        gobj_publish_event(login, "EV_LOGIN_REFRESHED", {username: "u"});
-        expect(asked).toEqual([]);
-        expect(defects()).toEqual([]);
-
-        await pass_time(10);
-        expect(gobj_read_attr(monitor, "iev")).toBe(null);
         const opened = sockets.length;
         await pass_time(5 * 60 * 1000);
         expect(sockets.length).toBe(opened);

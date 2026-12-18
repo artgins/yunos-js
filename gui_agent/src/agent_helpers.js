@@ -552,35 +552,26 @@ function agent_endpoint_of_cert(data)
 
 
 /***************************************************************
- *  May the user do `permission` in the control center, on this
- *  scenario? `perms` is what `my-permissions` answers: a permission is
- *  true, false, or the list of the scenarios it is granted for (a role
- *  scoped by `parameters` in C_AUTHZ). null is not known -- a control
+ *  May the user do `permission` in the control center? `perms` is what
+ *  `my-permissions` answers: a permission is true, false, or a list of
+ *  what it is granted for (a role scoped by `parameters` in C_AUTHZ),
+ *  which is not the whole permission. null is not known -- a control
  *  center older than that command: everything is offered, and the
- *  control center refuses what it must. With no scenario_id, a
- *  permission granted for some scenarios only is not granted.
+ *  control center refuses what it must.
  ***************************************************************/
-function cc_may(perms, permission, scenario_id)
+function cc_may(perms, permission)
 {
     if(!perms || typeof perms !== "object") {
         return true;
     }
-    let v = perms[permission];
-    if(v === true) {
-        return true;
-    }
-    if(Array.isArray(v) && scenario_id) {
-        return v.indexOf(scenario_id) >= 0;
-    }
-    return false;
+    return perms[permission] === true;
 }
 
 /***************************************************************
  *  shell_config_keeping(config, keep)
  *
  *      -> a copy of the shell config with only the primary workspaces
- *      of `keep.workspaces`, without the tabs of `keep.hidden_tabs`,
- *      landing on `keep.home`. The routes of the workspaces dropped go,
+ *      of `keep.workspaces`, landing on `keep.home`. The routes of the workspaces dropped go,
  *      /preferences always stays, and a toolbar item that navigates
  *      into a workspace dropped (the brand, to Commands) goes to the
  *      home instead. The config of the app is not touched.
@@ -616,12 +607,6 @@ function shell_config_keeping(config, keep)
     let primary = c.menu && c.menu.primary;
     if(primary && Array.isArray(primary.items)) {
         primary.items = primary.items.filter((it) => keep.workspaces.indexOf(it.id) >= 0);
-        for(let it of primary.items) {
-            if(it.submenu && Array.isArray(it.submenu.items)) {
-                it.submenu.items = it.submenu.items.filter(
-                    (sub) => keep.hidden_tabs.indexOf(sub.id) < 0);
-            }
-        }
     }
     let shell = c.shell || {};
     if(shell.stages && shell.stages.main) {
@@ -641,24 +626,6 @@ function shell_config_keeping(config, keep)
 }
 
 /***************************************************************
- *  The shell config of a user who may not command the agents (no
- *  `command-agent`): Scenarios only -- its list and its live view.
- *  Commands, Terminal, Schemas, Users and the tree of yunos all talk
- *  to the agents through `command-agent`, so they would show nothing
- *  but refusals.
- ***************************************************************/
-const VIEWER_SHELL = {
-    workspaces:  ["scenarios"],
-    hidden_tabs: ["yunos"],
-    home:        "/scenarios/list"
-};
-
-function viewer_shell_config(config)
-{
-    return shell_config_keeping(config, VIEWER_SHELL);
-}
-
-/***************************************************************
  *  The shell config of the agent22 plane: a control center whose
  *  agents are `yuneta_agent22` (deploy_info().plane, the hostname that
  *  also chose the control center). Commands, Terminal and Files.
@@ -667,13 +634,11 @@ function viewer_shell_config(config)
  *  (help, the consoles, the packages, the files) and opens a console,
  *  and that is all. It has no `command-agent`, so Schemas and Users,
  *  which address a service of the agent with it, get "command not
- *  available: 'command-agent'"; and it runs no yunos, which is what
- *  Scenarios watches and runs. Files is its own: list-directory and
+ *  available: 'command-agent'". Files is its own: list-directory and
  *  read-file-chunk (7.34.4).
  ***************************************************************/
 const AGENT22_SHELL = {
     workspaces:  ["commands", "terminal", "files"],
-    hidden_tabs: [],
     home:        "/commands/node"
 };
 
@@ -683,8 +648,7 @@ const AGENT22_SHELL = {
  *  (its dir-* and read-file stay under /yuneta, by design).
  ***************************************************************/
 const AGENTS_SHELL = {
-    workspaces:  ["commands", "terminal", "schemas", "users", "scenarios"],
-    hidden_tabs: [],
+    workspaces:  ["commands", "terminal", "schemas", "users"],
     home:        "/commands/node"
 };
 
@@ -694,22 +658,17 @@ function agent22_shell_config(config)
 }
 
 /***************************************************************
- *  session_shell_config(config, viewer, plane)
+ *  session_shell_config(config, plane)
  *
- *      -> the config of the shell a session gets: the viewer's
- *      (Scenarios only) when the user may not command the agents, the
- *      agent22 plane's (Commands, Terminal, Files) when `plane` is
- *      "agent22", else the agents plane's (all but Files). A viewer
- *      on the agent22 plane keeps the viewer's: the plane's would
- *      leave it nothing.
+ *      -> the config of the shell a session gets: the agent22 plane's
+ *      (Commands, Terminal, Files) when `plane` is "agent22", else the
+ *      agents plane's (all but Files). A user who may not command the
+ *      agents gets no shell (C_APP ends the session).
  *
- *          session_shell_config(app_config, false, deploy_info().plane)
+ *          session_shell_config(app_config, deploy_info().plane)
  ***************************************************************/
-function session_shell_config(config, viewer, plane)
+function session_shell_config(config, plane)
 {
-    if(viewer) {
-        return viewer_shell_config(config);
-    }
     if(plane === "agent22") {
         return agent22_shell_config(config);
     }
@@ -760,7 +719,6 @@ function word_start_filter(text_of)
 export {
     word_start_filter,
     cc_may,
-    viewer_shell_config,
     agent22_shell_config,
     session_shell_config,
     AGENT_YUNO_ID,
