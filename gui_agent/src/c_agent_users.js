@@ -38,8 +38,8 @@
  *
  *      ROLES. The same tab has a second view, `<base>/roles` (a link, and
  *      what an F5 restores): the roles of the store, what each grants or
- *      denies and for what (its `parameters`, the scope: `scenario_id=x`
- *      lets a permission be used on scenario x only), and its users. A
+ *      denies and for what (its `parameters`, the scope: `command=x` lets
+ *      `__execute_command__` be used on the command x only), and its users. A
  *      role is opened in a sheet and edited there: description, realm,
  *      service, its permission, more permissions each with its own scope
  *      if it needs one, disabled. The permissions of the service and the

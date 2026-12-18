@@ -765,20 +765,20 @@ The same tab has a second view, **Roles** (`<tab>/roles`, a route: a link, and
 what a reload keeps; the *Users* / *Roles* buttons move it). A table of the
 roles of the store: what each GRANTS -- its `permission`, and each entry of its
 `permissions`, a red *Deny* tag on a denied one -- and **for what**, its scope
-(`only scenario_id=load-test`); who holds it; its service; enabled or
+(`only command=list-yunos`); who holds it; its service; enabled or
 not, protected (a seed role). A click opens its **sheet**:
 
 - id (fixed once created), description, **service** and **realm**;
 - **Permissions of the service**: what the service declares (`authzs` of it,
   read once per service of the roles), each permission with the keys it may be
-  scoped on -- `read-scenarios` *may be scoped on* `scenario_id`,
+  scoped on -- `__execute_command__` *may be scoped on* `command`,
   `command-agent` *not scoped*. C_AUTHZ grants nothing on a key a permission
   does not declare (SDK 7.27.15), so the sheet refuses one before it is sent;
 - the **permission** and *Deny*, the role's **scope** as text,
-  `scenario_id=a,b; key=v` (empty: no limit), and **more permissions**, each
+  `command=a,b; key=v` (empty: no limit), and **more permissions**, each
   with *Deny* and *Own scope*: not ticked, the entry has no `parameters` and
   the role's scope applies to it; ticked, the text is its `parameters`, and
-  empty is `{}` -- unscoped, which is how a role scoped on `scenario_id`
+  empty is `{}` -- unscoped, which is how a role scoped on `command`
   grants a permission that does not declare that key (`command-agent`). Up to
   1.1.6 the sheet showed both as an empty text and saved `{}` as the second:
   the role's scope, or a refusal (*scope key not declared*);
@@ -794,8 +794,9 @@ not, protected (a seed role). A click opens its **sheet**:
 | delete | `delete-node topic_name=roles record={id}` |
 
 So a permission given or taken is a role, not a code change: with
-`load-test-viewer` (read) and `load-test-operator` (read and run) in the store,
-the user's sheet gives or takes the second with one checkbox.
+`nodes-viewer` (list-agents) and `nodes-operator` (list-agents and
+command-agent) in the store, the user's sheet gives or takes the second with
+one checkbox.
 `scripts/qa.mjs --check roles` reads the view; `--check roleswrite` creates,
 edits and deletes a `qa-tmp-*` role and leaves the store as it found it.
 

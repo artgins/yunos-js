@@ -6,6 +6,18 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.8.1: the examples of a role's scope name no scenario (2026-12-18)
+
+- The control center 7.34.38 has no scenario permissions, so no key to scope
+  them on. The sheet of a role in the Users view gives `command=list-yunos`
+  as the example of a scope (the key `command` of the global
+  `__execute_command__`, which every service declares), not
+  `scenario_id=load-test`.
+- `scripts/qa.mjs`: `--check roles` checks that a role says what it grants
+  and that its sheet says what its service declares, with no scenario in
+  them. `--check roleswrite` creates its temporary role with
+  `__execute_command__` scoped on a command that does not exist.
+
 ## gui_agent 1.8.0: the Scenarios workspace goes to the deploy center (2026-12-18)
 
 - The Scenarios workspace is removed from gui_agent: the list of the scenarios, the tree of

@@ -429,16 +429,18 @@ async function check_roles(page, args, step, out_dir)
         return false;
     }
     const grants = await $row.locator(".USERS_ROLE_GRANT").allInnerTexts();
-    const scoped = grants.length > 0 && grants.every((g) => /scenario_id=/.test(g));
-    step(`check roles: '${ROLES_ROLE}' says what it grants and for what`, scoped, grants.join(" | "));
+    const shown = grants.length > 0 && grants.every((g) => g.trim() !== "");
+    step(`check roles: '${ROLES_ROLE}' says what it grants and for what`, shown, grants.join(" | "));
 
+    /*  The control center declares no key to scope its permissions on
+     *  (7.34.38: its scenario_id went with the scenarios): the sheet says
+     *  what it declares, and the global `__execute_command__` its command  */
     await $row.click();
     let sheet_ok = false;
     try {
         await page.locator(".USERS_ROLE_SHEET").waitFor({timeout: DEFAULTS.TIMEOUT});
         const declared = await page.locator(".USERS_ROLE_DECLARED").textContent();
-        sheet_ok = /scenario_id/.test(declared) &&
-            await page.locator(".USERS_ROLE_SHEET input.USERS_ROLE_SCOPE").inputValue() !== "";
+        sheet_ok = (declared || "").trim() !== "";
     } catch(e) {
         sheet_ok = false;
     }
@@ -453,7 +455,7 @@ async function check_roles(page, args, step, out_dir)
     await page.screenshot({path: join(out_dir, "check_roles_reload.png"), fullPage: true});
     step("check roles: a reload keeps the roles view", kept > 0,
         await page.evaluate(() => decodeURIComponent(window.location.hash)));
-    return scoped && sheet_ok && kept > 0;
+    return shown && sheet_ok && kept > 0;
 }
 
 /*
@@ -537,9 +539,10 @@ async function check_tablecols(page, args, step, out_dir)
 
 /*
  *  --check roleswrite: a role written from its sheet reaches the store.
- *  Creates `qa-tmp-<time>` (read-scenarios on a scenario that does not
- *  exist: it lets nobody see anything, and nobody holds it), edits its
- *  description, then deletes it -- the store is left as it was found.
+ *  Creates `qa-tmp-<time>` (`__execute_command__` scoped on a command that
+ *  does not exist: it lets nobody do anything, and nobody holds it), edits
+ *  its description, then deletes it -- the store is left as it was found.
+ *  Up to 7.34.37 it was read-scenarios on a scenario that does not exist.
  */
 async function open_roles_tab(page)
 {
@@ -574,13 +577,13 @@ async function check_roleswrite(page, args, step, out_dir)
     await page.fill(".USERS_ROLE_SHEET .USERS_ROLE_ID_INPUT", id);
     await page.fill(".USERS_ROLE_SHEET .USERS_ROLE_DESCRIPTION", "QA temporary role");
     await page.fill(".USERS_ROLE_SHEET .USERS_ROLE_SERVICE", "controlcenter");
-    await page.fill(".USERS_ROLE_SHEET .USERS_ROLE_PERMISSION", "read-scenarios");
-    await page.fill(".USERS_ROLE_SHEET .USERS_ROLE_SCOPE", "scenario_id=qa-no-such-scenario");
+    await page.fill(".USERS_ROLE_SHEET .USERS_ROLE_PERMISSION", "__execute_command__");
+    await page.fill(".USERS_ROLE_SHEET .USERS_ROLE_SCOPE", "command=qa-no-such-command");
     await page.locator(".USERS_ROLE_SHEET .USERS_ROLE_SAVE").click();
     let created = false;
     try {
         await row().first().waitFor({timeout: DEFAULTS.TIMEOUT});
-        created = /scenario_id=qa-no-such-scenario/.test(await row().first().innerText());
+        created = /command=qa-no-such-command/.test(await row().first().innerText());
     } catch(e) {
         created = false;
     }
