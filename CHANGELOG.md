@@ -6,6 +6,17 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.7.9, gui_treedb 1.5.10: gobj-ui ^7.34.2, the values under the cursor beside the pointer (2026-12-18)
+
+- The charts of gui_agent's Monitor show the values of the point under the cursor in a box beside
+  the pointer, over the chart: the time, then a row for each series that the legend shows, with
+  its color, its label and its value. The row of the series nearest to the pointer is in bold.
+  The legend does not change. `C_YUI_UPLOT` of gobj-ui 7.34.1 draws the box, with no change of
+  code in the app.
+- gui_treedb takes the same range. It draws no chart, so nothing changes on its pages.
+- Both went out through gobj-ui's deploy round: built, tested and deployed, and the bundle that
+  each host serves was read back.
+
 ## gui_agent 1.7.8: the list of scenarios, one line a row, and a popup with the content (2026-12-15)
 
 - Every row of the list of scenarios is one line high. A long description was wrapped and made its
