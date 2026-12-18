@@ -6,6 +6,14 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.7.12, gui_treedb 1.5.13: gobj-ui ^7.34.5, no box under a drag (2026-12-18)
+
+- In the charts of gui_agent's Monitor, the box of the point under the cursor hides while a
+  button of the mouse is pressed, so a drag to zoom sees its selection. gobj-ui 7.34.5 does it;
+  no change of code in the apps. The Monitor keeps its own head and does not take the new frame
+  of gobj-ui: its scenarios workspace takes no new feature. Out through gobj-ui's deploy round,
+  read back on each host.
+
 ## gui_agent 1.7.11, gui_treedb 1.5.12: gobj-ui ^7.34.4, the whole header shows the description (2026-12-18)
 
 - In the treedb editors, the whole header of a column carries the title of its description. Up
