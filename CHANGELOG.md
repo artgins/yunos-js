@@ -6,6 +6,15 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.7.10, gui_treedb 1.5.11: gobj-ui ^7.34.3, the description of a schema column (2026-12-18)
+
+- The treedb editors of both apps show the `description` of a column of the schema: as the
+  title of the header of the column in the table, and in a line under the field in the form of a
+  record. A column with no description shows nothing new. `C_YUI_TREEDB_TOPIC_WITH_FORM` of
+  gobj-ui 7.34.3 draws them, with no change of code in the apps.
+- Both went out through gobj-ui's deploy round: built, tested and deployed, and the bundle that
+  each host serves was read back.
+
 ## gui_agent 1.7.9, gui_treedb 1.5.10: gobj-ui ^7.34.2, the values under the cursor beside the pointer (2026-12-18)
 
 - The charts of gui_agent's Monitor show the values of the point under the cursor in a box beside
