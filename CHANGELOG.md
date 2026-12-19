@@ -6,6 +6,14 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_treedb 1.5.14: maplibre-gl ^6.23.0 (2026-12-19)
+
+- maplibre-gl 6.23.0 lets the browser free a map that the app removed, and frees the GPU
+  memory of a style or a layer when it is removed. A popup keeps the name of its close
+  button when its content changes. No change of code in the app. The lockfile also moves
+  three dependencies of maplibre (`maplibre-gl-style-spec`, `mlt`, `vt-pbf`). Built,
+  tested and deployed by hand, and read back on the host.
+
 ## gui_agent 1.8.1: the examples of a role's scope name no scenario (2026-12-18)
 
 - The control center 7.34.38 has no scenario permissions, so no key to scope
