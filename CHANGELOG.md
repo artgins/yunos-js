@@ -9,10 +9,9 @@ the JS yunos — the most active-changing layer — evolve on their own line.
 ## gui_agent 1.8.2, gui_treedb 1.5.15: gobj-ui ^7.34.6, the zoom of a chart (2026-12-19)
 
 - gobj-ui 7.34.6: a zoom of a chart of `C_YUI_UPLOT` stays when new data comes, and on a touch
-  screen two fingers zoom and pan, and a double tap shows all the data again. No change of code
-  in the apps. The Monitor of gui_agent makes its own uPlot and does not take the new zoom: its
-  scenarios workspace takes no new feature. Out through gobj-ui's deploy round, read back on each
-  host.
+  screen two fingers zoom and pan, and a double tap shows all the data again. Neither app draws a
+  chart (gui_agent has none since 1.8.0), so only the version of the library changes. No change of
+  code. Out through gobj-ui's deploy round, read back on each host.
 
 ## gui_treedb 1.5.14: maplibre-gl ^6.23.0 (2026-12-19)
 
