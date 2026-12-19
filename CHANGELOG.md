@@ -6,6 +6,12 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.8.3, gui_treedb 1.5.16: gobj-ui ^7.34.7 (2026-12-19)
+
+- gobj-ui 7.34.7: on a touch screen a tap on a chart shows the values of the point, and they
+  stay. Neither app draws a chart, so only the version of the library changes. No change of code.
+  Out through gobj-ui's deploy round, read back on each host.
+
 ## gui_agent 1.8.2, gui_treedb 1.5.15: gobj-ui ^7.34.6, the zoom of a chart (2026-12-19)
 
 - gobj-ui 7.34.6: a zoom of a chart of `C_YUI_UPLOT` stays when new data comes, and on a touch
