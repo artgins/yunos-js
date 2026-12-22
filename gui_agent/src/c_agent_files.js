@@ -150,11 +150,12 @@ SDATA_END()
 let PRIVATE_DATA = {
     gobj_timer: null,
     path:       "/",        // the directory shown, or asked for
+    routed:     false,      // the route of this tab said its directory (ac_route_changed)
     loaded:     "",         // the directory whose entries the table holds
     rows:       [],
     req_seq:    0,
     req:        null,       // the request in flight: {id, op, path, ...}
-    read:       null,       // a read: {mode: "view"|"download", path, name, offset, size, mtime, parts, busy}
+    read:       null,       // a read: {mode: "view"|"download", path, name, offset, length, size, mtime, parts, busy}
     list_busy:  0,          // the listing in flight was refused busy this many times
     list_retry: false,      // the listing is asked again at the next EV_TIMEOUT
     modal:      null,
@@ -392,6 +393,29 @@ function row_is_file(r)
     return r && (r.type === "file" || (r.type === "link" && r.target_type === "file"));
 }
 
+/***************************************************************
+ *  The name of an entry: a button when it can be opened, for the
+ *  keyboard and for a reader. Its click is a click of the row, which
+ *  opens the entry (create_table).
+ *
+ *  Its aria-label is composed (the name of the entry, then the action)
+ *  and carries no data-i18n-aria-label: refresh_language() would put
+ *  the action alone in its place. ac_language_changed() draws the
+ *  columns again. The action comes translated, with its key written out
+ *  in the caller, so validate-locales sees it.
+ ***************************************************************/
+function name_html(r, action_key, action)
+{
+    let cls = "FILES_NAME" + (action_key ? " FILES_OPENER" : "") +
+        (r.is_dir ? " has-text-weight-semibold" : "");
+    if(!action_key) {
+        return `<span class="${cls}">${esc(r.name)}</span>`;
+    }
+    return `<button type="button" class="${cls}" ` +
+        `title="${esc(action)}" data-i18n-title="${esc(action_key)}" ` +
+        `aria-label="${esc(r.name)}, ${esc(action)}">${esc(r.name)}</button>`;
+}
+
 function make_columns(gobj)
 {
     function name_formatter(cell)
@@ -401,8 +425,14 @@ function make_columns(gobj)
         if(r.type === "link" && r.target_type === "directory") {
             icon = "yi-folder";
         }
-        let name = `<span class="FILES_ICON ${icon} mr-2"></span>` +
-            `<span class="FILES_NAME${r.is_dir ? " has-text-weight-semibold" : ""}">${esc(r.name)}</span>`;
+        let name = `<span class="FILES_ICON ${icon} mr-2"></span>`;
+        if(r.is_dir && !r.name_not_utf8) {
+            name += name_html(r, "open the directory", t("open the directory"));
+        } else if(row_is_file(r) && !r.name_not_utf8) {
+            name += name_html(r, "show the file", t("show the file"));
+        } else {
+            name += name_html(r, "", "");
+        }
         if(r.type === "link") {
             name += ` <span class="FILES_TARGET has-text-grey">→ ${esc(r.target)}</span>`;
         }
@@ -609,9 +639,8 @@ function read_chunk(gobj)
 {
     let priv = gobj.priv;
     let r = priv.read;
-    let length = r.mode === "view" ? FILES_VIEW_MAX : FILE_CHUNK;
     if(!send_request(gobj, "read", "read-file-chunk",
-            {path: r.path, offset: r.offset, length: length}, {path: r.path})) {
+            {path: r.path, offset: r.offset, length: r.length}, {path: r.path})) {
         priv.read = null;
         gobj_change_state(gobj, "ST_IDLE");
         render(gobj);
@@ -635,6 +664,7 @@ function start_read(gobj, mode, path)
         path:   path,
         name:   path.split("/").pop() || "file",
         offset: 0,
+        length: mode === "view" ? FILES_VIEW_MAX : FILE_CHUNK,
         size:   null,
         mtime:  null,
         parts:  [],
@@ -705,6 +735,31 @@ function listing_answered(gobj, kw)
 }
 
 /***************************************************************
+ *  The bytes of a chunk, null (logged) when it is not the chunk
+ *  asked: as many as it says, from the offset asked, no more than
+ *  were asked nor than the file has, and none only at its end. So a
+ *  read has an end, whatever the node answers.
+ ***************************************************************/
+function bytes_of_chunk(gobj, r, d)
+{
+    let bytes;
+    try {
+        bytes = base64_to_bytes(d.content64);
+    } catch(e) {
+        log_error(`${gobj_short_name(gobj)}: a chunk of '${r.path}' at ${r.offset} is not base64: ${e}`);
+        return null;
+    }
+    let left = r.size - r.offset;
+    if(d.offset !== r.offset || bytes.length !== d.length ||
+            bytes.length > r.length || bytes.length > left || (!bytes.length && left > 0)) {
+        log_error(`${gobj_short_name(gobj)}: a chunk of ${bytes.length} bytes at ${d.offset}, ` +
+            `says ${d.length}: asked ${r.length} at ${r.offset}, of a file of ${r.size}`);
+        return null;
+    }
+    return bytes;
+}
+
+/***************************************************************
  *  One chunk of the read in flight. -> TRUE when the read goes on
  ***************************************************************/
 function chunk_answered(gobj, kw)
@@ -728,9 +783,15 @@ function chunk_answered(gobj, kw)
     }
     let d = kw.data || {};
     if(r.size === null) {
+        if(!Number.isInteger(d.size) || d.size < 0) {
+            log_error(`${gobj_short_name(gobj)}: a chunk of '${r.path}' with no size of the file: ${d.size}`);
+            set_message(gobj, "cannot read the file", r.path, "error");
+            priv.read = null;
+            return false;
+        }
         r.size = d.size;
         r.mtime = d.mtime;
-        if(r.mode === "download" && typeof r.size === "number" && r.size > FILES_DOWNLOAD_MAX) {
+        if(r.mode === "download" && r.size > FILES_DOWNLOAD_MAX) {
             set_message(gobj, "file too big to download here", size_text(r.size), "warning");
             priv.read = null;
             return false;
@@ -740,24 +801,26 @@ function chunk_answered(gobj, kw)
         priv.read = null;
         return false;
     }
-    let bytes = base64_to_bytes(d.content64);
-    if(d.offset !== r.offset || bytes.length !== d.length) {
-        log_error(`${gobj_short_name(gobj)}: a chunk of ${bytes.length} bytes at ${d.offset}, ` +
-            `asked at ${r.offset}, says ${d.length}`);
+    let bytes = bytes_of_chunk(gobj, r, d);
+    if(!bytes) {
         set_message(gobj, "cannot read the file", r.path, "error");
         priv.read = null;
         return false;
     }
-    r.parts.push(bytes);
     r.offset += bytes.length;
     r.busy = 0;
+    let whole = r.offset === r.size;
 
     if(r.mode === "view") {
-        show_view(gobj, r, bytes, d.eof === true);
+        show_view(gobj, r, bytes, whole);
         priv.read = null;
         return false;
     }
-    if(d.eof === true || bytes.length === 0) {
+    /*  As a Blob, which the browser keeps out of the memory of the page:
+     *  the parts were the file whole there, and the Blob of the end its
+     *  copy  */
+    r.parts.push(new Blob([bytes]));
+    if(whole) {
         save_download(gobj, r);
         priv.read = null;
         return false;
@@ -896,6 +959,7 @@ function ac_route_changed(gobj, event, kw, src)
         return 0;   /*  not this tab  */
     }
     let path = path_from_subpath(kw.subpath);
+    priv.routed = true;
     if(path === priv.path && priv.loaded === path && gobj_current_state(gobj) === "ST_IDLE") {
         return 0;
     }
@@ -1037,13 +1101,14 @@ function ac_timeout(gobj, event, kw, src)
 }
 
 /***************************************************************
- *  The link is up again: list the directory shown
+ *  The link is up again: list the directory shown, or asked for
+ *  while it was down
  ***************************************************************/
 function ac_on_open(gobj, event, kw, src)
 {
     let priv = gobj.priv;
-    if(gobj_read_str_attr(gobj, "base_route") && !priv.loaded) {
-        return 0;   /*  the route lists it  */
+    if(gobj_read_str_attr(gobj, "base_route") && !priv.routed) {
+        return 0;   /*  its route comes later, and lists it  */
     }
     drop_read(gobj);
     list_directory(gobj, priv.path);

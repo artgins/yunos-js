@@ -140,14 +140,34 @@
 }
 
 /*
- *  The four are <button>s, for the keyboard and for a reader, and they
+ *  C_AGENT_FILES: the name of an entry that can be opened. It cuts its
+ *  own text, beside its icon (1.5rem with its margin): the ellipsis of
+ *  the cell takes a button that does not fit whole, and a long name
+ *  showed as "...".
+ */
+.FILES_TABLE .FILES_OPENER {
+    cursor: pointer;
+    max-width: calc(100% - 1.5rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+}
+
+.FILES_TABLE .FILES_OPENER:hover {
+    text-decoration: underline;
+}
+
+/*
+ *  They all are <button>s, for the keyboard and for a reader, and they
  *  must look like the text of the cell: no box of the browser. The
  *  Bulma helpers of the formatter (has-text-link, is-size-7,
  *  is-family-monospace, has-text-weight-bold) carry !important and
  *  win over `inherit`. The focus ring of the browser stays.
  */
 .NODES_TABLE button.NODES_OPENER,
-.NODES_TABLE button.NODES_RECORD_OPENER {
+.NODES_TABLE button.NODES_RECORD_OPENER,
+.FILES_TABLE button.FILES_OPENER {
     background: none;
     border: none;
     margin: 0;

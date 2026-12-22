@@ -818,11 +818,16 @@ node.
    so.
 4. Click the download button of a file to save it.
 
+The name of an entry that can be opened is a button. So with the keyboard you
+go to it with Tab and open it with Enter or Space.
+
 Each node opens a tab, `C_AGENT_FILES`, pinned to that node. The directory is
 a position, so it is the route of the tab: `/files/node/<node>/etc/nginx`
 shows `/etc/nginx`, with each segment encoded, and `/files/node/<node>` shows
 `/`. **Up**, **Go** and a click on a directory move the route, and the change
-of route lists the directory. So F5 and Back keep the directory.
+of route lists the directory. So F5 and Back keep the directory. When the link
+to the control center opens again, the tab lists its directory again, also when
+the link was down at the first listing.
 
 The table is the table of an admin view: a filter on every column, the
 paginator always, and every entry of the directory in the browser. The
@@ -835,12 +840,14 @@ not the size of what it holds.
 A view asks for the first MiB of the file and shows it when it is UTF-8 with
 no NUL byte. A download asks for chunks of 8 MiB, one at a time, and joins
 them in the browser, which holds the whole file before it saves it. So a
-download takes 512 MiB at most. A chunk refused `busy` (the link holds an
-answer that is not sent yet) is asked again after 1 s, 5 times at most. So
-is a listing (1.7.1, `agent22` 7.34.5+): a click on **Up** during a download
-can send it while the link still holds the last chunk. When
-the size or the mtime of the file changes between two chunks, the download
-stops, because the file changed. **Cancel** stops a read in flight. A name
+download takes 512 MiB at most. The first chunk says the size of the file, and
+the read ends there. A chunk that is not the one asked (another offset, more
+bytes than the file has, text that is not base64) stops the read with "Cannot
+read the file". A chunk refused `busy` (the link holds an answer that is not
+sent yet) is asked again after 1 s, 5 times at most. So is a listing (1.7.1,
+`agent22` 7.34.5+): a click on **Up** during a download can send it while the
+link still holds the last chunk. When the size or the mtime of the file changes
+between two chunks, the download stops, because the file changed. **Cancel** stops a read in flight. A name
 that is not UTF-8 shows `?` in place of each byte over 0x7f, and that file
 cannot be read, because no command can address it by that name.
 

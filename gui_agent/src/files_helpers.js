@@ -190,10 +190,15 @@ function bytes_as_text(bytes, whole)
 }
 
 /***************************************************************
- *  base64 -> Uint8Array
+ *  base64 -> Uint8Array. A text that is not base64 throws. The
+ *  browsers of the last years decode it themselves, without the
+ *  string of one character per byte that atob() makes.
  ***************************************************************/
 function base64_to_bytes(b64)
 {
+    if(typeof Uint8Array.fromBase64 === "function") {
+        return Uint8Array.fromBase64(String(b64 || ""));
+    }
     let s = atob(String(b64 || ""));
     let out = new Uint8Array(s.length);
     for(let i = 0; i < s.length; i++) {

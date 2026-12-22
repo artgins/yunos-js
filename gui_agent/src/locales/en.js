@@ -1014,6 +1014,8 @@ const en = {
         "go": "Go",
         "cancel the download": "Cancel the download",
         "download the file": "Download the file",
+        "open the directory": "Open the directory",
+        "show the file": "Show the file",
         "download": "Download",
         "file": "File",
         "size": "Size",

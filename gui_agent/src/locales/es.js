@@ -1022,6 +1022,8 @@ const es = {
         "go": "Ir",
         "cancel the download": "Cancelar la descarga",
         "download the file": "Descargar el fichero",
+        "open the directory": "Abrir el directorio",
+        "show the file": "Ver el fichero",
         "download": "Descargar",
         "file": "Fichero",
         "size": "Tamaño",
