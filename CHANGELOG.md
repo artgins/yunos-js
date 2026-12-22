@@ -6,6 +6,32 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## Unreleased
+
+The next release of gui_treedb is 1.6.0. The versions 1.8.2 and 1.8.3 of
+gui_agent, and 1.5.14 to 1.5.16 of gui_treedb, have their tags now.
+
+gui_agent:
+
+- **Files: a download ends at the size that the node said.** Up to 1.8.3 a node
+  that never said the end filled the memory of the tab.
+- **Files: a chunk that is not base64 ends the read with a message.** Up to
+  1.8.3 the view stayed in the read.
+- **Files: a tab whose first listing did not end lists its directory when the
+  link opens again.** Up to 1.8.3 it stayed "not connected".
+- Files: the keyboard opens an entry. The name is a button with a title and a
+  label.
+- Files: a download of 256 MiB uses less than half the memory of the page, and
+  each chunk takes 11 ms, not 29 ms.
+
+gui_treedb:
+
+- **A Live card is written four times a second at most.** The first record
+  after a quiet time shows at once, and in a continuous feed a row can show up
+  to 250 ms later. 400 records, one per turn, took 6.5 s of the main thread,
+  and take 0.27 s now.
+- A Live card that is cleared does not write the rows that came before.
+
 ## gui_agent 1.8.3, gui_treedb 1.5.16: gobj-ui ^7.34.7 (2026-12-19)
 
 - gobj-ui 7.34.7: on a touch screen a tap on a chart shows the values of the point, and they
