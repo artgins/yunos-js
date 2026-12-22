@@ -6,9 +6,9 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
-## Unreleased
+## gui_agent 1.8.4, gui_treedb 1.6.0: gobj-ui ^7.34.9, gobj-js ^7.34.2 (2026-12-22)
 
-The next release of gui_treedb is 1.6.0. The versions 1.8.2 and 1.8.3 of
+The versions 1.8.2 and 1.8.3 of
 gui_agent, and 1.5.14 to 1.5.16 of gui_treedb, have their tags now.
 
 gui_agent:
@@ -31,6 +31,10 @@ gui_treedb:
   to 250 ms later. 400 records, one per turn, took 6.5 s of the main thread,
   and take 0.27 s now.
 - A Live card that is cleared does not write the rows that came before.
+
+Both: a chart with a wrong date does not stop the page, and the tables order a
+text pkey 20 times faster (gobj-ui 7.34.9). i18next, acorn, jsdom, playwright
+and vite have their latest versions, and maplibre-gl in gui_treedb.
 
 ## gui_agent 1.8.3, gui_treedb 1.5.16: gobj-ui ^7.34.7 (2026-12-19)
 
