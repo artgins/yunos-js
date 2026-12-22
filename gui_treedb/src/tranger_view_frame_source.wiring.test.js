@@ -37,6 +37,7 @@ const {
     gobj_start_up, gobj_create_yuno, gobj_create, gobj_create_service,
     gobj_start, gobj_send_event, gobj_change_state, gobj_current_state,
     set_log_callback,
+    register_c_timer,
 } = await import("@yuneta/gobj-js");
 const {default: i18next} = await import("i18next");
 const {register_c_tranger_view} = await import("./c_tranger_view.js");
@@ -70,6 +71,7 @@ beforeAll(async () => {
         [["ST_IDLE", [["EV_TOPIC_SELECTED", () => 0, null]]]],
         {}, 0, [SDATA_END()], {}, 0, 0, 0, 0
     );
+    register_c_timer();
     register_c_tranger_view();
     yuno = gobj_create_yuno("frame_source_yuno", "C_TEST_HOST", {});
     gobj_start(yuno);

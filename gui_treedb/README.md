@@ -103,7 +103,9 @@ the **gobj-ui V2 declarative shell** (`C_YUI_SHELL`/`C_YUI_NAV`).
   you the rows that land while you read it. The records that arrive in one
   turn are written to the table together (one `addData`, the view's
   `EV_FLUSH_LIVE` posted to itself), so a feed that brings many at once
-  redraws the card once. Per-column header
+  redraws the card once. A card is written four times a second at most
+  (`LIVE_FLUSH_MS`, 250 ms): the first record after a quiet time shows at once,
+  and the ones that follow wait for the next write. Per-column header
   filters accept a comparison operator (`>200`, `<=5`, `=ok`) or a plain
   substring and filter the loaded rows client-side (no polling). A row opens the
   full record JSON in the shell dialog, with a **Copy** button; a card's

@@ -17,9 +17,13 @@
  *        - the newest record is on top, as before, also inside a turn;
  *        - the table is trimmed to the card's live_max from the bottom,
  *          with the redraw blocked;
+ *        - a feed of one record per turn is written when it starts and
+ *          then at most once each LIVE_FLUSH_MS, not once per record;
+ *        - a card cleared with rows not written yet does not write them;
  *        - a card paused in the same turn holds the rows instead of
  *          writing them, in order, and writes them on resume;
- *        - a card closed in the same turn takes the flush quietly.
+ *        - a card closed in the same turn takes the flush quietly, and a
+ *          view stopped with rows not written yet writes nothing.
  *
  *          Copyright (c) 2026, ArtGins.
  *          All Rights Reserved.
@@ -42,9 +46,9 @@ const {
     SDATA_END, event_flag_t,
     gclass_create,
     gobj_start_up, gobj_create_yuno, gobj_create, gobj_create_service,
-    gobj_start, gobj_send_event, gobj_change_state, gobj_current_state,
+    gobj_start, gobj_stop, gobj_send_event, gobj_change_state, gobj_current_state,
     gobj_posted_events_size,
-    set_log_callback,
+    set_log_callback, register_c_timer,
 } = await import("@yuneta/gobj-js");
 const {default: i18next} = await import("i18next");
 const {register_c_tranger_view} = await import("./c_tranger_view.js");
@@ -81,6 +85,7 @@ beforeAll(async () => {
         [["ST_IDLE", [["EV_TOPIC_SELECTED", () => 0, null]]]],
         {}, 0, [SDATA_END()], {}, 0, 0, 0, 0
     );
+    register_c_timer();
     register_c_tranger_view();
     yuno = gobj_create_yuno("live_batch_yuno", "C_TEST_HOST", {});
     gobj_start(yuno);
@@ -96,17 +101,17 @@ function errors()
     return logged.filter((l) => l.level === "error").map((l) => l.msg);
 }
 
-/*  The posted events go out on a timer of 0 ms, and Tabulator settles
- *  its addData in promises.  */
-async function settled()
+const turn = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/*  The rows a card kept are written: the first ones by a posted event
+ *  (a timer of 0 ms), the next ones when the time between two writes is
+ *  over; and Tabulator settles its addData in promises.  */
+async function settled(g)
 {
-    for(let i = 0; i < 20; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        if(gobj_posted_events_size() === 0) {
-            break;
-        }
+    for(let i = 0; i < 200 && (i === 0 || gobj_posted_events_size() || g.card.flush_posted); i++) {
+        await turn(i < 5 ? 0 : 5);
     }
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await turn();
 }
 
 let seq = 0;
@@ -190,7 +195,7 @@ describe("a Live card writes the records of one turn together", () => {
         expect(g.card.batch.length).toBe(10);
         expect(g.card.flush_posted).toBe(true);
 
-        await settled();
+        await settled(g);
         expect(g.count.addData).toEqual([10]);
         expect(values(g.table)).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
         expect(g.card.batch).toEqual([]);
@@ -199,7 +204,7 @@ describe("a Live card writes the records of one turn together", () => {
         /*  The next turn goes on top of the last  */
         record_added(g, 11);
         record_added(g, 12);
-        await settled();
+        await settled(g);
         expect(g.count.addData).toEqual([10, 2]);
         expect(values(g.table)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
         expect(errors()).toEqual([]);
@@ -210,14 +215,14 @@ describe("a Live card writes the records of one turn together", () => {
         for(let i = 1; i <= 4; i++) {
             record_added(g, i);
         }
-        await settled();
+        await settled(g);
         expect(values(g.table)).toEqual([4, 3, 2, 1]);
         expect(g.count.blocked).toBe(0);
 
         for(let i = 5; i <= 8; i++) {
             record_added(g, i);
         }
-        await settled();
+        await settled(g);
         expect(values(g.table)).toEqual([8, 7, 6, 5, 4]);
         expect(g.count.blocked).toBe(1);
         expect(g.count.restored).toBe(1);
@@ -226,7 +231,7 @@ describe("a Live card writes the records of one turn together", () => {
         for(let i = 9; i <= 20; i++) {
             record_added(g, i);
         }
-        await settled();
+        await settled(g);
         expect(g.count.addData).toEqual([4, 4, 5]);
         expect(values(g.table)).toEqual([20, 19, 18, 17, 16]);
         expect(g.card.$count.textContent).toBe("5 / 5");
@@ -239,16 +244,92 @@ describe("a Live card writes the records of one turn together", () => {
         record_added(g, 2);
         expect(gobj_send_event(g.view, "EV_TOGGLE_PAUSE", {key: "k", mode: "live"}, g.view)).toBe(0);
         record_added(g, 3);
-        await settled();
+        await settled(g);
         expect(g.count.addData).toEqual([]);
         expect(g.card.held.map((row) => row.value)).toEqual([1, 2, 3]);
         expect(g.card.$count.textContent).toContain("(+3)");
 
         gobj_send_event(g.view, "EV_TOGGLE_PAUSE", {key: "k", mode: "live"}, g.view);
-        await settled();
+        await settled(g);
         expect(g.count.addData).toEqual([3]);
         expect(values(g.table)).toEqual([3, 2, 1]);
         expect(errors()).toEqual([]);
+    });
+
+    test("one record per turn: the first at once, then one write for all that came in a while", async () => {
+        const g = await build();
+        record_added(g, 1);
+        await turn();
+        await turn();
+        expect(g.count.addData).toEqual([1]);
+
+        for(let i = 2; i <= 30; i++) {
+            record_added(g, i);
+            await turn();
+        }
+        await settled(g);
+        /*  30 turns of 1 ms or more: two or three writes, not thirty  */
+        expect(g.count.addData.length).toBeLessThan(5);
+        expect(g.count.addData.reduce((a, b) => a + b, 0)).toBe(30);
+        expect(values(g.table)).toEqual(Array.from({length: 30}, (x, i) => 30 - i));
+        expect(g.card.$count.textContent).toContain("30 / ");
+
+        /*  A record after a quiet time is written at once  */
+        await turn(300);
+        const before = g.count.addData.length;
+        record_added(g, 31);
+        await turn();
+        await turn();
+        expect(g.count.addData.length).toBe(before + 1);
+        expect(values(g.table)[0]).toBe(31);
+        expect(errors()).toEqual([]);
+    });
+
+    test("two cards on the feed: both are written", async () => {
+        const g = await build();
+        expect(gobj_send_event(g.view, "EV_OPEN_CARD", {key: "", mode: "live"}, g.view)).toBe(0);
+        const all = g.view.priv.cards.find((c) => c.key === "" && c.mode === "live");
+        for(let i = 0; i < 50 && !all.built; i++) {
+            await turn(5);
+        }
+        for(let i = 1; i <= 6; i++) {
+            record_added(g, i);
+            record_added({...g, card: all}, i);
+            await turn();
+        }
+        await settled(g);
+        await settled({card: all});
+        expect(values(g.table)).toEqual([6, 5, 4, 3, 2, 1]);
+        expect(values(all.tabulator)).toEqual([6, 5, 4, 3, 2, 1]);
+        expect(errors()).toEqual([]);
+    });
+
+    test("cleared with rows not written yet: they are not written after", async () => {
+        const g = await build();
+        record_added(g, 1);
+        await settled(g);
+        record_added(g, 2);         /*  waits for its time  */
+        await turn();
+        expect(gobj_send_event(g.view, "EV_CLEAR_CARD", {key: "k", mode: "live"}, g.view)).toBe(0);
+        await settled(g);
+        expect(values(g.table)).toEqual([]);
+        record_added(g, 3);
+        await settled(g);
+        expect(values(g.table)).toEqual([3]);
+        expect(errors()).toEqual([]);
+    });
+
+    test("a view stopped with rows not written yet writes nothing", async () => {
+        const g = await build();
+        record_added(g, 1);
+        await settled(g);
+        record_added(g, 2);
+        await turn();
+        gobj_stop(g.view);
+        await turn(300);
+        expect(g.count.addData).toEqual([1]);
+        expect(errors()).toEqual([]);
+        expect(logged.filter((l) => l.level === "warning")).toEqual([]);
     });
 
     test("closed in the same turn: the flush finds no card, and says nothing", async () => {
@@ -256,7 +337,7 @@ describe("a Live card writes the records of one turn together", () => {
         record_added(g, 1);
         gobj_send_event(g.view, "EV_CLOSE_CARD", {key: "k", mode: "live"}, g.view);
         expect(g.view.priv.cards.length).toBe(0);
-        await settled();
+        await settled(g);
         expect(g.count.addData).toEqual([]);
         expect(errors()).toEqual([]);
     });

@@ -89,12 +89,14 @@ import {
     gclass_create, log_error, log_warning,
     gobj_read_attr, gobj_write_attr,
     gobj_read_pointer_attr, gobj_read_str_attr,
-    gobj_parent, gobj_short_name,
+    gobj_parent, gobj_name, gobj_short_name,
     gobj_subscribe_event,
     gobj_unsubscribe_event,
     gobj_publish_event,
     gobj_send_event,
     gobj_post_event,
+    set_timeout,
+    clear_timeout,
     gobj_change_state,
     gobj_command,
     gobj_current_state, gobj_is_destroying,
@@ -202,6 +204,11 @@ const ALL_KEYS = "";
  *  answer): without a deadline the request would sit in priv.pending for the
  *  life of the tab and its table would spin forever.  */
 const PAGE_TIMEOUT_MS = 20000;
+
+/*  The least time between two writes of a Live card's table. A write is a
+ *  redraw of the table (15 to 65 ms), whatever the rows it brings: a feed of
+ *  one record per turn took the whole page.  */
+const LIVE_FLUSH_MS = 250;
 
 /*  How long a Copy/Share button says "Copied" before going back to its own
  *  label — feedback, not a mode.  */
@@ -505,6 +512,8 @@ let PRIVATE_DATA = {
                              {$box, inputs, ranges, $open}. `ranges` holds the
                              two C_YUI_PERIOD pure children (t / tm), which die
                              with the dialog  */
+    live_timer:  null,   /*  C_TIMER: the next write of the Live cards that wait  */
+    live_armed:  false,  /*  it runs  */
     $tabs:       null,
     $live_btn:   null,   /*  toolbar "Live topic" toggle (its dot = card open)  */
     $rows_btn:   null,   /*  toolbar "Rows topic" toggle (coloured = card open)  */
@@ -559,6 +568,7 @@ function mt_create(gobj)
     priv.picker_win = null;
     priv.picker_modal = null;
     priv.picker_tbl = null;
+    priv.live_timer = gobj_create_pure_child(gobj_name(gobj), "C_TIMER", {}, gobj);
 
     build_ui(gobj);
 
@@ -626,6 +636,9 @@ function mt_start(gobj)
  ***************************************************************/
 function mt_stop(gobj)
 {
+    clear_timeout(gobj.priv.live_timer);
+    gobj.priv.live_armed = false;
+
     let links = gobj_find_service("treedb_links", false);
     if(links) {
         gobj_unsubscribe_event(links, "EV_ON_OPEN", {}, gobj);
@@ -2895,7 +2908,8 @@ function add_card(gobj, key, mode, match_cond, restoring)
         iterator_id: null, rt_id: null, subscribed: false,
         built: false, seeded: false, pending: [],
         paused: false, held: [],  /*  Live: records that arrived while paused  */
-        batch: [], flush_posted: false  /*  Live: the rows of this turn (push_live_record)  */
+        batch: [], flush_posted: false, /*  Live: the rows not written yet (push_live_record)  */
+        flushed_at: -Infinity           /*  Live: performance.now() of the last write  */
     };
 
     /*  p-2: the card is a .box with p-0 (the header band must run edge to
@@ -3414,12 +3428,13 @@ function columns_from_row(row, card)
  *  while the card is PAUSED), then prepend (newest on top) and trim to the
  *  card's live_max.
  *
- *  The rows of ONE TURN go to the table together: each record used to be
- *  an addData() of its own (a redraw), a getRows() (a list of every row)
- *  and a delete per row over the cap (a redraw each). The record is kept
- *  in the card's `batch` and the card asks for its flush with an event
- *  the gobj posts to itself (EV_FLUSH_LIVE): every record that comes
- *  before it is delivered is in that one flush.
+ *  The rows go to the table together: each record used to be an addData()
+ *  of its own (a redraw), a getRows() (a list of every row) and a delete
+ *  per row over the cap (a redraw each). The record is kept in the card's
+ *  `batch` and the card asks for its flush with an event the gobj posts to
+ *  itself (EV_FLUSH_LIVE): every record that comes before it is delivered
+ *  is in that one flush. A card written less than LIVE_FLUSH_MS ago waits
+ *  for the timer of the view (ac_timeout) instead.
  ***************************************************************/
 function push_live_record(gobj, card, record, key)
 {
@@ -3444,6 +3459,14 @@ function push_live_record(gobj, card, record, key)
         return;
     }
     card.flush_posted = true;
+    if(performance.now() - card.flushed_at < LIVE_FLUSH_MS) {
+        let priv = gobj.priv;
+        if(!priv.live_armed) {
+            priv.live_armed = true;
+            set_timeout(priv.live_timer, LIVE_FLUSH_MS);
+        }
+        return;
+    }
     if(gobj_post_event(gobj, "EV_FLUSH_LIVE", {key: card.key, mode: card.mode}, gobj) < 0) {
         /*  Error already logged. Not posted: written now, as before.  */
         card.flush_posted = false;
@@ -4685,6 +4708,7 @@ function ac_clear_card(gobj, event, kw, src)
         } catch(e) {
             log_warning(`${GCLASS_NAME}: destroyed mid-flight: ${e}`);
         }
+        card.batch = [];    /*  they came before the clear  */
         update_live_count(card);
     }
     return 0;
@@ -5274,21 +5298,12 @@ function ac_tranger_record_added(gobj, event, kw, src)
 }
 
 /************************************************************
- *  The rows a Live card kept in this turn, to its table
- *  (push_live_record). kw: {key, mode}, the card's identity.
- *
- *  Declared in every state, as the event that feeds it: the card may
- *  have been closed since (a topic switch, the session), and then
- *  there is nothing to write -- quietly, it is no error of anybody.
- *  A card PAUSED since holds the rows instead, as it holds the
- *  records that arrive while it is paused.
+ *  The rows a Live card kept, to its table. A card PAUSED since
+ *  holds them instead, as it holds the records that arrive while it
+ *  is paused.
  ************************************************************/
-function ac_flush_live(gobj, event, kw, src)
+function flush_live_card(card)
 {
-    let card = find_card(gobj, (kw && kw.key) || "", (kw && kw.mode) || "");
-    if(!card || card.mode !== "live") {
-        return 0;
-    }
     card.flush_posted = false;
     let batch = card.batch;
     card.batch = [];
@@ -5297,9 +5312,44 @@ function ac_flush_live(gobj, event, kw, src)
             hold_live_row(card, row);
         }
         update_live_count(card);
+        return;
+    }
+    if(batch.length) {
+        card.flushed_at = performance.now();
+        push_live_rows(card, batch);
+    }
+}
+
+/************************************************************
+ *  The rows a Live card kept in this turn (push_live_record). kw:
+ *  {key, mode}, the card's identity.
+ *
+ *  Declared in every state, as the event that feeds it: the card may
+ *  have been closed since (a topic switch, the session), and then
+ *  there is nothing to write -- quietly, it is no error of anybody.
+ ************************************************************/
+function ac_flush_live(gobj, event, kw, src)
+{
+    let card = find_card(gobj, (kw && kw.key) || "", (kw && kw.mode) || "");
+    if(!card || card.mode !== "live") {
         return 0;
     }
-    push_live_rows(card, batch);
+    flush_live_card(card);
+    return 0;
+}
+
+/************************************************************
+ *  The time between two writes is over: the Live cards that wait
+ ************************************************************/
+function ac_timeout(gobj, event, kw, src)
+{
+    let priv = gobj.priv;
+    priv.live_armed = false;
+    for(let card of priv.cards) {
+        if(card.mode === "live" && card.flush_posted) {
+            flush_live_card(card);
+        }
+    }
     return 0;
 }
 
@@ -5387,6 +5437,7 @@ function create_gclass(gclass_name)
             ["EV_MT_COMMAND_ANSWER",    ac_mt_command_answer,     null],
             ["EV_TRANGER_RECORD_ADDED", ac_tranger_record_added,  null],
             ["EV_FLUSH_LIVE",           ac_flush_live,            null],
+            ["EV_TIMEOUT",              ac_timeout,               null],
             ["EV_PAGE_TIMEOUT",         ac_page_timeout,          null],
             ["EV_COPY_DONE",            ac_copy_done,             null],
             ["EV_COPY_RESET",           ac_copy_reset,            null],
@@ -5399,6 +5450,7 @@ function create_gclass(gclass_name)
             ["EV_MT_COMMAND_ANSWER",    ac_mt_command_answer,     null],
             ["EV_TRANGER_RECORD_ADDED", ac_tranger_record_added,  null],
             ["EV_FLUSH_LIVE",           ac_flush_live,            null],
+            ["EV_TIMEOUT",              ac_timeout,               null],
             ["EV_PAGE_TIMEOUT",         ac_page_timeout,          null],
             ["EV_COPY_DONE",            ac_copy_done,             null],
             ["EV_COPY_RESET",           ac_copy_reset,            null],
@@ -5412,6 +5464,7 @@ function create_gclass(gclass_name)
             ["EV_MT_COMMAND_ANSWER",    ac_mt_command_answer,     null],
             ["EV_TRANGER_RECORD_ADDED", ac_tranger_record_added,  null],
             ["EV_FLUSH_LIVE",           ac_flush_live,            null],
+            ["EV_TIMEOUT",              ac_timeout,               null],
             ["EV_PAGE_TIMEOUT",         ac_page_timeout,          null],
             ["EV_ON_OPEN",              ac_transport_open,        null],
             ["EV_ON_CLOSE",             ac_transport_closed,      null],
@@ -5452,6 +5505,7 @@ function create_gclass(gclass_name)
         ["EV_MT_COMMAND_ANSWER",    event_flag_t.EVF_PUBLIC_EVENT],
         ["EV_TRANGER_RECORD_ADDED", event_flag_t.EVF_PUBLIC_EVENT],
         ["EV_FLUSH_LIVE",           0],     /*  internal, posted to itself  */
+        ["EV_TIMEOUT",              0],
         ["EV_PAGE_TIMEOUT",         0],
         ["EV_ON_OPEN",              0],
         ["EV_ON_CLOSE",             0],
