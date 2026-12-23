@@ -6,6 +6,11 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.8.7, gui_treedb 1.6.3: gobj-ui ^7.35.5 (2026-12-23)
+
+No change of code in the apps, and no change that the user sees. gobj-ui has a
+new kind of table and new checks for the tests. The apps do not use them yet.
+
 ## gui_agent 1.8.6, gui_treedb 1.6.2: gobj-ui ^7.35.3 (2026-12-23)
 
 No change of code in the apps. A maximized window no longer moves by its title
