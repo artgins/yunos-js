@@ -6,6 +6,12 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.8.5, gui_treedb 1.6.1: gobj-ui ^7.35.1 (2026-12-23)
+
+No change of code in the apps. In the dark theme, the soft colors of the tags,
+the buttons and the notifications are dark. They were as pale as in the light
+theme.
+
 ## gui_agent 1.8.4, gui_treedb 1.6.0: gobj-ui ^7.34.9, gobj-js ^7.34.2 (2026-12-22)
 
 The versions 1.8.2 and 1.8.3 of
