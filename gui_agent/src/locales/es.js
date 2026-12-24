@@ -437,6 +437,8 @@ const es = {
         "may be changed after the record is created": "Se puede cambiar después de crear el registro",
         "may be read back": "Se puede leer",
         "left out of listings": "No sale en los listados",
+        "encrypted by the client with the key of the end user; the server cannot read it": "Lo cifra el cliente con la clave del usuario final; el servidor no puede leerlo",
+        "an e2e column is a plain string with no default, and no key": "Una columna e2e es una cadena normal, sin valor por defecto, y no es clave",
         "holds the children this record owns; needs a `hook` mapping": "Contiene los hijos de este registro; necesita un mapeo `hook`",
         "holds the reference to a parent; written by the parent's hook": "Contiene la referencia a un padre; la escribe el hook del padre",
         "key generated as a counter when none is given": "Clave generada como contador cuando no se da ninguna",

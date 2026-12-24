@@ -433,6 +433,8 @@ const en = {
         "may be changed after the record is created": "May be changed after the record is created",
         "may be read back": "May be read back",
         "left out of listings": "Left out of listings",
+        "encrypted by the client with the key of the end user; the server cannot read it": "Encrypted by the client with the key of the end user; the server cannot read it",
+        "an e2e column is a plain string with no default, and no key": "An e2e column is a plain string with no default, and no key",
         "holds the children this record owns; needs a `hook` mapping": "Holds the children this record owns; needs a `hook` mapping",
         "holds the reference to a parent; written by the parent's hook": "Holds the reference to a parent; written by the parent's hook",
         "key generated as a counter when none is given": "Key generated as a counter when none is given",

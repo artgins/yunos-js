@@ -6,6 +6,14 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.8.8, gui_treedb 1.6.4: gobj-ui ^7.36.0, gobj-js ^7.36.0 (2026-12-24)
+
+- The schema editor of gui_agent knows the column flag `e2e`: a value that the
+  client encrypts, and that the server cannot read. Its two texts are in English
+  and in Spanish.
+- The table and the graph of a treedb show a mask in an `e2e` column. The form
+  does not show the column, so a save leaves its value as it is.
+
 ## gui_agent 1.8.7, gui_treedb 1.6.3: gobj-ui ^7.35.5 (2026-12-23)
 
 No change of code in the apps, and no change that the user sees. gobj-ui has a
