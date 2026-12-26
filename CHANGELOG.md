@@ -6,6 +6,12 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.8.9, gui_treedb 1.6.5: gobj-ui ^7.42.0 (2026-12-26)
+
+No change of code in the apps. In a table with rows of several heights, the lines
+between the rows of another page, or of a filter, are not broken any more.
+The apps also have i18next 27.2.17 and vite 8.4.6.
+
 ## gui_agent 1.8.8, gui_treedb 1.6.4: gobj-ui ^7.36.0, gobj-js ^7.36.0 (2026-12-24)
 
 - The schema editor of gui_agent knows the column flag `e2e`: a value that the

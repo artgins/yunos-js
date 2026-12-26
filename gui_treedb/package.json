@@ -1,7 +1,7 @@
 {
   "name": "gui-treedb",
   "private": true,
-  "version": "1.6.4",
+  "version": "1.6.5",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -18,10 +18,10 @@
   "dependencies": {
     "@antv/g6": "^5.1.1",
     "@yuneta/gobj-js": "^7.36.0",
-    "@yuneta/gobj-ui": "^7.36.0",
+    "@yuneta/gobj-ui": "^7.42.0",
     "bulma": "^1.0.4",
     "bulma-switch-control": "^1.2.2",
-    "i18next": "^27.2.16",
+    "i18next": "^27.2.17",
     "luxon": "^3.7.2",
     "maplibre-gl": "^6.23.1",
     "tabulator-tables": "^6.7.1",
@@ -35,7 +35,7 @@
     "acorn": "^8.19.2",
     "jsdom": "^31.3.0",
     "playwright": "^1.66.1",
-    "vite": "^8.4.5",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }
