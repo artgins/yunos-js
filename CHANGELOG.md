@@ -6,6 +6,11 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.9.0, gui_treedb 1.6.6: gobj-ui ^7.42.1 (2026-12-26)
+
+No change of code in the apps, and no change that the user sees. gobj-ui has two
+new options for the "←" of a page on a phone. The apps do not use them yet.
+
 ## gui_agent 1.8.9, gui_treedb 1.6.5: gobj-ui ^7.42.0 (2026-12-26)
 
 No change of code in the apps. In a table with rows of several heights, the lines
