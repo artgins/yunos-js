@@ -6,6 +6,11 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.9.1, gui_treedb 1.6.7: gobj-ui ^7.42.2 (2026-12-27)
+
+No change of code in the apps. In the table of a treedb topic, the name of an
+unknown icon ends with an ellipsis when it does not fit in its cell.
+
 ## gui_agent 1.9.0, gui_treedb 1.6.6: gobj-ui ^7.42.1 (2026-12-26)
 
 No change of code in the apps, and no change that the user sees. gobj-ui has two
