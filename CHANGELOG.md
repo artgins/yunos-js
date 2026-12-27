@@ -6,6 +6,11 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.9.2, gui_treedb 1.6.8: gobj-ui ^7.42.3 (2026-12-27)
+
+No change of code in the apps. When the reader changes view very fast, the table
+of a treedb topic that closes before it is drawn does not appear after it.
+
 ## gui_agent 1.9.1, gui_treedb 1.6.7: gobj-ui ^7.42.2 (2026-12-27)
 
 No change of code in the apps. In the table of a treedb topic, the name of an
