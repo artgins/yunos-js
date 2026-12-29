@@ -511,3 +511,142 @@ describe("the answer of stats-yuno", () => {
         expect(errors()).toEqual([]);
     });
 });
+
+/***************************************************************
+ *  The answers of the agent's own requests (view-config, read-file...):
+ *  each one is an event of its own, whose record brings the content that
+ *  was asked. Up to gui_agent 1.9.3 the link did not take them, and the
+ *  panel stayed on "running..." for ever.
+ ***************************************************************/
+describe("the answers of view-config, read-file and the others", () => {
+    function relayed(event, seq, kw, cmd)
+    {
+        gobj_send_event(link, event, Object.assign({
+            result: 0,
+            comment: "",
+            data: null,
+            schema: null,
+            __md_iev__: {
+                display_mode: "table",
+                console_node: NODE,
+                console_seq: String(seq),
+                __msg_type__: "__message__",
+                command_stack: [{command: cmd, kw: {}}, {command: "command-agent", kw: {}}],
+                cc_answered_by: {id: "uuid-1", host: NODE}
+            }
+        }, kw), gobj_read_attr(link, "iev"));
+    }
+
+    function asked(name, cmd)
+    {
+        gobj_send_event(link, "EV_MT_COMMAND_ANSWER", {
+            result: 0,
+            comment: "Command sent to 1 nodes",
+            data: {agent_id: NODE, id: "uuid-1", host: NODE},
+            __md_iev__: {command_stack: [{command: "command-agent", kw: {}}]}
+        }, gobj_read_attr(link, "iev"));
+        const con = gobj_create(name, "C_AGENT_CONSOLE", {node: NODE}, host);
+        gobj_start(con);
+        gobj_send_event(con, "EV_ON_OPEN", {}, link);
+        con.priv.$input.value = cmd;
+        gobj_send_event(con, "EV_EXEC_COMMAND", {}, con);
+        logged.length = 0;
+        return con;
+    }
+
+    function no_noise()
+    {
+        expect(errors()).toEqual([]);
+        expect(warnings()).toEqual([]);
+    }
+
+    const CONFIG = {__version__: "3", global: {"x.y": 1}};
+
+    test.each([
+        ["view-config id=logcenter.x", "EV_VIEW_CONFIG"],
+        ["view-yuno-config id=2", "EV_VIEW_YUNO_CONFIG"],
+        ["edit-config id=logcenter.x", "EV_EDIT_CONFIG"],
+        ["edit-yuno-config id=2", "EV_EDIT_YUNO_CONFIG"],
+    ])("%s: the configuration, and not its record", (cmd, event) => {
+        const con = asked(`con_rq_${event}`, cmd);
+        relayed(event, con.priv.req_seq, {
+            data: [{id: "logcenter.x", version: "3", zcontent: CONFIG}],
+            schema: [{id: "id", header: "Id"}]
+        }, cmd);
+        expect(con.priv.tabulator).toBeFalsy();
+        expect(con.priv.json_view.priv.root).toEqual(CONFIG);
+        /*  An edit- command edits nothing here, and it is said  */
+        const is_edit = /^edit-/.test(cmd);
+        expect(con.priv.$comment.classList.contains("is-hidden")).toBe(!is_edit);
+        expect(con.priv.$comment.classList.contains("has-text-danger")).toBe(false);
+        expect(con.priv.$comment.getAttribute("data-i18n")).toBe(
+            is_edit? "only to read here, edit it with ycommand" : null);
+        no_noise();
+
+        /*  The next command takes the note away  */
+        con.priv.$input.value = "list-yunos";
+        gobj_send_event(con, "EV_EXEC_COMMAND", {}, con);
+        expect(con.priv.$comment.textContent).toBe("");
+        expect(con.priv.$comment.hasAttribute("data-i18n")).toBe(false);
+    });
+
+    test("read-file: the text of the file, never markup", () => {
+        const con = asked("con_rq_file", "read-file filename=/yuneta/x.txt");
+        relayed("EV_READ_FILE", con.priv.req_seq,
+            {data: {name: "x.txt", zcontent: "<b>one</b>\ntwo\n"}}, "read-file filename=/yuneta/x.txt");
+        const $pre = con.priv.$data.querySelector(".CONSOLE_RESPONSE_TEXT");
+        expect($pre.textContent).toBe("<b>one</b>\ntwo\n");
+        expect($pre.querySelector("b")).toBe(null);
+        no_noise();
+    });
+
+    test("read-binary-file: its base64", () => {
+        const con = asked("con_rq_bin", "read-binary-file filename=/yuneta/x.bin");
+        relayed("EV_READ_BINARY_FILE", con.priv.req_seq,
+            {data: {name: "x.bin", content64: "AAEC"}}, "read-binary-file filename=/yuneta/x.bin");
+        expect(con.priv.$data.querySelector(".CONSOLE_RESPONSE_TEXT").textContent).toBe("AAEC");
+        no_noise();
+    });
+
+    test("read-json: a list is a tree, and a json null is said", () => {
+        let con = asked("con_rq_json1", "read-json filename=/yuneta/x.json");
+        relayed("EV_READ_JSON", con.priv.req_seq,
+            {data: {name: "x.json", zcontent: [1, {a: 2}]}}, "read-json filename=/yuneta/x.json");
+        expect(con.priv.json_view.priv.root).toEqual([1, {a: 2}]);
+
+        con = asked("con_rq_json2", "read-json filename=/yuneta/x.json");
+        relayed("EV_READ_JSON", con.priv.req_seq,
+            {data: {name: "x.json", zcontent: null}}, "read-json filename=/yuneta/x.json");
+        expect(con.priv.$data.querySelector(".CONSOLE_RESPONSE_TEXT").textContent).toBe("null");
+        no_noise();
+    });
+
+    test("an empty file is said, and the panel does not stay on running", () => {
+        const con = asked("con_rq_empty", "read-file filename=/yuneta/empty");
+        expect(con.priv.$data.querySelector(".CONSOLE_PENDING")).toBeTruthy();
+        relayed("EV_READ_FILE", con.priv.req_seq,
+            {data: {name: "empty", zcontent: ""}}, "read-file filename=/yuneta/empty");
+        expect(con.priv.$data.querySelector(".CONSOLE_PENDING")).toBe(null);
+        expect(con.priv.$comment.getAttribute("data-i18n")).toBe("the file is empty");
+        no_noise();
+    });
+
+    test("a failure is said, with no note", () => {
+        const con = asked("con_rq_err", "edit-config id=nope");
+        relayed("EV_EDIT_CONFIG", con.priv.req_seq,
+            {result: -1, comment: "Configuration not found"}, "edit-config id=nope");
+        expect(con.priv.$comment.textContent).toBe("Configuration not found");
+        expect(con.priv.$comment.classList.contains("has-text-danger")).toBe(true);
+        expect(con.priv.$data.querySelector(".CONSOLE_PENDING")).toBe(null);
+        no_noise();
+    });
+
+    test("the late answer of an older command is not painted, nor its note", () => {
+        const con = asked("con_rq_late", "list-yunos");
+        relayed("EV_EDIT_CONFIG", con.priv.req_seq - 1,
+            {data: [{id: "a.b", zcontent: CONFIG}]}, "edit-config id=a.b");
+        expect(con.priv.json_view).toBeFalsy();
+        expect(con.priv.$comment.classList.contains("is-hidden")).toBe(true);
+        no_noise();
+    });
+});

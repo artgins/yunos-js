@@ -15,7 +15,10 @@
  *      Consumers:
  *          - subscribe to "agent_link" for EV_ON_OPEN / EV_ON_CLOSE /
  *            EV_ON_OPEN_ERROR / EV_ON_ID_NAK / EV_MT_COMMAND_ANSWER /
- *            EV_MT_STATS_ANSWER / EV_PERMISSIONS_CHANGED;
+ *            EV_MT_STATS_ANSWER / EV_PERMISSIONS_CHANGED, and for the
+ *            answers of the agent's own requests (REQUEST_EVENTS):
+ *            `view-config`, `read-file`... answer with an event of
+ *            their own, not with EV_MT_COMMAND_ANSWER;
  *          - EV_PERMISSIONS_CHANGED is the control center's own (SDK
  *            7.27.16): what a user may do changed in its users store. The
  *            transport subscribes to it on the service `controlcenter`
@@ -109,6 +112,15 @@ const DROPS_WINDOW_MS = 60 * 1000;
 /*  The commands of the control center whose first answer says where it
  *  sent the request (SDK 7.33.0+, its `data`).  */
 const DISPATCH_COMMANDS = ["command-agent", "stats-agent", "info-machine"];
+
+/*  The agent answers its own requests with an event of their own, that
+ *  the control center relays: read-file, running-keys and running-bin
+ *  with EV_READ_FILE, the others with the event of their name.  */
+const REQUEST_EVENTS = [
+    "EV_VIEW_CONFIG", "EV_EDIT_CONFIG",
+    "EV_VIEW_YUNO_CONFIG", "EV_EDIT_YUNO_CONFIG",
+    "EV_READ_JSON", "EV_READ_FILE", "EV_READ_BINARY_FILE"
+];
 
 /*  What each link knows of the nodes, by link gobj: a WeakMap and not
  *  priv, so that the helpers work on whatever link a panel was given.
@@ -540,6 +552,17 @@ function ac_mt_stats_answer(gobj, event, kw, src)
 }
 
 /***************************************************************
+ *  The answer of a request of the agent (REQUEST_EVENTS)
+ ***************************************************************/
+function ac_agent_request_answer(gobj, event, kw, src)
+{
+    if(!from_its_transport(gobj, event, kw, src)) {
+        return 0;
+    }
+    return bubble(gobj, event, kw);
+}
+
+/***************************************************************
  *  PTY mirror (Terminal workspace). The control center's tty_mirror
  *  forwards a node's console open/data/close to this named service;
  *  re-publish so each C_AGENT_TTY tab (filtering by console name)
@@ -628,6 +651,7 @@ function create_gclass(gclass_name)
             ["EV_ON_ID_NAK",         ac_on_id_nak,         null],
             ["EV_MT_COMMAND_ANSWER", ac_mt_command_answer, null],
             ["EV_MT_STATS_ANSWER",   ac_mt_stats_answer,   null],
+            ...REQUEST_EVENTS.map((ev) => [ev, ac_agent_request_answer, null]),
             ["EV_TTY_OPEN",          ac_tty_open,          null],
             ["EV_TTY_CLOSE",         ac_tty_close,         null],
             ["EV_TTY_DATA",          ac_tty_data,          null],
@@ -639,7 +663,7 @@ function create_gclass(gclass_name)
     /*---------------------------------------------*
      *          Events
      *  The re-published events are output (optional subscribers).
-     *  The two answer events are ALSO public: inter-yuno replies from
+     *  The answer events are ALSO public: inter-yuno replies from
      *  the agent are addressed to this named service ("agent_link"), so
      *  the iev's on_message can only route them here if they are public.
      *  Public is also how the transport of ANOTHER link reaches them:
@@ -655,6 +679,7 @@ function create_gclass(gclass_name)
         ["EV_ON_ID_NAK",         out],
         ["EV_MT_COMMAND_ANSWER", answer],
         ["EV_MT_STATS_ANSWER",   answer],
+        ...REQUEST_EVENTS.map((ev) => [ev, answer]),
         ["EV_TTY_OPEN",          answer],
         ["EV_TTY_CLOSE",         answer],
         ["EV_TTY_DATA",          answer],
@@ -696,6 +721,7 @@ export {
     agent_link_get_iev,
     agent_link_is_connected,
     agent_link_command,
+    REQUEST_EVENTS,
     agent_link_stats,
     agent_link_answer_is_of_node,
     agent_link_answer_is_cc_own,

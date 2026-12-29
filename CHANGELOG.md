@@ -6,6 +6,31 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.9.4: the console shows files and configurations (2026-12-29)
+
+The console stayed on "running…" after nine commands of the agent. Each of them
+answers with an event of its own (`EV_VIEW_CONFIG`, `EV_READ_FILE`...), and the
+link of the app did not take these events. Now the console shows the content
+that the command asks for, only to read:
+
+```text
+view-config id=logcenter.artgins
+view-yuno-config id=2
+read-json filename=/yuneta/agent/yuneta_agent.json
+read-file filename=/yuneta/agent/service/yuneta_agent
+running-keys id=2
+running-bin id=2
+```
+
+- A json is a tree, as in any other answer, and the display mode `raw` gives its
+  text. `read-binary-file` gives the base64 of the file.
+- `edit-config` and `edit-yuno-config` show the configuration. A line says that
+  you edit it with `ycommand`.
+- An empty file is said. A text is shown as it came. Before, the console removed
+  the spaces at its start and at its end.
+- `view-yuno-config` and `edit-yuno-config` need an agent newer than 7.44.3. An
+  older one always answers *"Yuno without configuration"*.
+
 ## gui_agent 1.9.3: the console shows the answer of `stats-yuno` (2026-12-29)
 
 The console stayed on "running…" after `stats-yuno`, also through the shortkey

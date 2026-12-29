@@ -544,6 +544,8 @@ const en = {
         "no yuno with a treedb": "No yuno with a treedb",
         "master":            "Master",
         "read only":         "Read only",
+        "the file is empty": "The file is empty",
+        "only to read here, edit it with ycommand": "Only to read here: edit it with ycommand",
         "master mixed":      "Master (some)",
         "topics":            "Topics",
         "no topics":         "No topics",

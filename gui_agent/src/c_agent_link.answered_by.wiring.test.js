@@ -51,6 +51,7 @@ const {
     register_c_agent_link,
     agent_link_answer_is_of_node,
     agent_link_answer_is_cc_own,
+    REQUEST_EVENTS,
 } = await import("./c_agent_link.js");
 
 const logged = [];
@@ -61,6 +62,7 @@ const heard = [];
 const LINK_EVENTS = [
     "EV_ON_OPEN", "EV_ON_CLOSE", "EV_ON_OPEN_ERROR", "EV_ON_ID_NAK",
     "EV_MT_COMMAND_ANSWER", "EV_MT_STATS_ANSWER",
+    ...REQUEST_EVENTS,
     "EV_TTY_OPEN", "EV_TTY_CLOSE", "EV_TTY_DATA",
     "EV_PERMISSIONS_CHANGED"
 ];

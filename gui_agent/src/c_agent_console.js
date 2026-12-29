@@ -9,10 +9,11 @@
  *      it uses the shared C_AGENT_LINK ("agent_link"), which owns the
  *      single C_IEVENT_CLI to the active agent. The console subscribes
  *      to the link's re-published events (EV_ON_OPEN/CLOSE/OPEN_ERROR/
- *      ID_NAK/MT_COMMAND_ANSWER/MT_STATS_ANSWER) and sends commands with
- *      agent_link_command(). Connection state drives this panel's own
- *      status line; per-node liveness shows as a coloured glyph on the
- *      workspace tabs (C_APP), not a global toolbar dot.
+ *      ID_NAK/MT_COMMAND_ANSWER/MT_STATS_ANSWER, and the ones of
+ *      REQUEST_EVENTS) and sends commands with agent_link_command().
+ *      Connection state drives this panel's own status line; per-node
+ *      liveness shows as a coloured glyph on the workspace tabs (C_APP),
+ *      not a global toolbar dot.
  *
  *      Auth (jwt for OAuth2 agents) lands in the login service; until a
  *      user signs in, an OAuth2 agent answers the identity card with a
@@ -78,6 +79,7 @@ import {
 
 import {
     agent_link_command,
+    REQUEST_EVENTS,
     agent_link_is_connected,
     agent_link_answer_is_of_node,
 } from "./c_agent_link.js";
@@ -111,6 +113,12 @@ const HISTORY_MAX = 30;
 /*  The names of the history's sort buttons: mk_sort_btn() hands each to
  *  t() as a variable, so they are published for validate-locales.  */
 export const HISTORY_SORT_I18N_KEYS = ["history most recent first", "history most used first"];
+
+/*  What show_note() says of an answer, for the same reason.  */
+export const CONSOLE_NOTE_I18N_KEYS = [
+    "the file is empty",
+    "only to read here, edit it with ycommand",
+];
 
 /*  CONSOLE_RESPONSE_TEXT font size (mirrors the Terminal's TTY_HOST control):
  *  the persisted value is the shared DEFAULT, driven from Settings only; the
@@ -224,6 +232,9 @@ function mt_create(gobj)
         gobj_subscribe_event(link, "EV_ON_ID_NAK", {}, gobj);
         gobj_subscribe_event(link, "EV_MT_COMMAND_ANSWER", {}, gobj);
         gobj_subscribe_event(link, "EV_MT_STATS_ANSWER", {}, gobj);
+        for(const ev of REQUEST_EVENTS) {
+            gobj_subscribe_event(link, ev, {}, gobj);
+        }
     }
 
     /*  config_svc is used for the persistent display_mode.  This panel
@@ -1202,11 +1213,27 @@ function show_comment(gobj, comment, result)
     let is_error = typeof result === "number" && result < 0;
     let text = comment || "";
     priv.$comment.textContent = text;
+    priv.$comment.removeAttribute("data-i18n");     /*  of a note  */
     priv.$comment.classList.toggle("has-text-danger", is_error);
     /*  Only surface the comment line on an error answer; on success the
      *  payload goes to CONSOLE_RESPONSE, so keep it hidden to reclaim
      *  vertical space (matters on mobile). */
     priv.$comment.classList.toggle("is-hidden", !(is_error && text !== ""));
+}
+
+/***************************************************************
+ *  Say in the comment line something about an answer that is not an
+ *  error. The next answer, or the next command, takes it away.
+ ***************************************************************/
+function show_note(gobj, note)
+{
+    let priv = gobj.priv;
+    if(!priv.$comment) {
+        return;
+    }
+    priv.$comment.textContent = t(/* i18n: CONSOLE_NOTE_I18N_KEYS */ note);
+    priv.$comment.setAttribute("data-i18n", /* i18n: CONSOLE_NOTE_I18N_KEYS */ note);
+    priv.$comment.classList.remove("has-text-danger", "is-hidden");
 }
 
 /***************************************************************
@@ -1363,22 +1390,23 @@ function show_data(gobj, data, schema, mode, comment, result)
             }
         }
     } else if(comment && !(typeof result === "number" && result < 0)) {
-        text = comment;
+        text = String(comment).trim();  /*  the one of `help` starts with a blank line  */
     }
 
     if(text === null || text === "") {
         return;
     }
-    /*  The answer of a node is DATA: it goes in as a Text node, which is
-     *  text in every mode of createElement2() -- a bare string that starts
-     *  with '<' is markup there unless the app set strings-are-text.  */
-    priv.$data.appendChild(createElement2(
+    /*  The answer of a node is DATA: never markup. And it goes in as it
+     *  came: createElement2() trims the text that it is given, and the
+     *  first line of a file can start with spaces.  */
+    let $text = createElement2(
         ["pre", {class: "CONSOLE_RESPONSE_TEXT",
                  style: "margin:0; height:100%; overflow:auto; white-space:pre-wrap; " +
                         "font-size:" + (priv.font_size || get_console_font_size()) + "px; " +
-                        "padding:0.5rem;"},
-            text_node(text)]
-    ));
+                        "padding:0.5rem;"}]
+    );
+    $text.textContent = text;
+    priv.$data.appendChild($text);
     set_copy_enabled(gobj, true);   /*  there is text to copy now  */
 }
 
@@ -2279,6 +2307,16 @@ function ac_json_expand_path(gobj, event, kw, src)
  ***************************************************************/
 function ac_mt_command_answer(gobj, event, kw, src)
 {
+    return take_answer(gobj, kw, "");
+}
+
+/***************************************************************
+ *  Paint an answer, if it is one to the last command of this panel.
+ *  `note` (CONSOLE_NOTE_I18N_KEYS, "" for none) is what the console says
+ *  of it: a parameter and not a key of the kw, that a node writes.
+ ***************************************************************/
+function take_answer(gobj, kw, note)
+{
     let command = answered_command(kw);
 
     /*  Answers tagged with a non-console purpose (e.g. the Stats view's
@@ -2344,7 +2382,41 @@ function ac_mt_command_answer(gobj, event, kw, src)
     /*  Anything else is the agent's real answer to our command.  */
     show_comment(gobj, kw.comment, kw.result);
     show_data(gobj, kw.data, kw.schema, answer_display_mode(gobj, kw), kw.comment, kw.result);
+    if(note) {
+        show_note(gobj, note);
+    }
     return 0;
+}
+
+/***************************************************************
+ *  The answer of a request of the agent: `view-config`, `read-file`,
+ *  `running-bin`... Each one comes with an event of its own
+ *  (REQUEST_EVENTS), and brings a record whose content is what was
+ *  asked: `zcontent` (a json, or the text of a file), or `content64` of
+ *  a binary file. ycommand writes that content in a local file and opens
+ *  the editor; here it is painted, only to read. The checks of an answer
+ *  (is it of this panel, of this node, of the last command) are the ones
+ *  of any other.
+ ***************************************************************/
+function ac_agent_request_answer(gobj, event, kw, src)
+{
+    let answer = Object.assign({}, kw, {schema: null});
+    let note = "";
+
+    let record = Array.isArray(kw.data)? kw.data[0] : kw.data;
+    if(record && typeof record === "object") {
+        let content = "zcontent" in record? record.zcontent : record.content64;
+        if(content !== undefined) {
+            /*  A file whose json is `null` is not an answer with no data  */
+            answer.data = content === null? "null" : content;
+        }
+        if(content === "") {
+            note = "the file is empty";
+        } else if(event === "EV_EDIT_CONFIG" || event === "EV_EDIT_YUNO_CONFIG") {
+            note = "only to read here, edit it with ycommand";
+        }
+    }
+    return take_answer(gobj, answer, note);
 }
 
 
@@ -2445,6 +2517,7 @@ function create_gclass(gclass_name)
             ["EV_ON_ID_NAK",         ac_on_id_nak,         null],
             ["EV_MT_COMMAND_ANSWER", ac_mt_command_answer, null],
             ["EV_MT_STATS_ANSWER",   ac_mt_command_answer, null],
+            ...REQUEST_EVENTS.map((ev) => [ev, ac_agent_request_answer, null]),
             ["EV_RUN_HISTORY",       ac_run_history,       null],
             ["EV_TIMEOUT",           ac_timeout,           null],
             /*  from the card: input row, popovers, status row  */
@@ -2479,6 +2552,7 @@ function create_gclass(gclass_name)
         ["EV_ON_ID_NAK",         0],
         ["EV_MT_COMMAND_ANSWER", 0],
         ["EV_MT_STATS_ANSWER",   0],
+        ...REQUEST_EVENTS.map((ev) => [ev, 0]),
         ["EV_RUN_HISTORY",       0],
         ["EV_TIMEOUT",           0],
         ["EV_EXEC_COMMAND",      0],
