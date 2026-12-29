@@ -6,6 +6,11 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.9.5, gui_treedb 1.6.9: gobj-ui ^7.44.0 (2026-12-29)
+
+No change of code in the apps. On a phone, the title of a window is whole: the
+name takes as many lines as it needs, and the kind of the window goes below it.
+
 ## gui_agent 1.9.4: the console shows files and configurations (2026-12-29)
 
 The console stayed on "running…" after nine commands of the agent. Each of them
