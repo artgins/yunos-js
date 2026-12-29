@@ -6,6 +6,18 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.9.3: the console shows the answer of `stats-yuno` (2026-12-29)
+
+The console stayed on "running…" after `stats-yuno`, also through the shortkey
+`s`. The agent answers that command with an event of its own
+(`EV_MT_STATS_ANSWER`), and the console did not listen to it. Now it shows the
+statistics of the yuno, and it also shows the error when the command fails:
+
+```text
+stats-yuno id=2
+stats-yuno id=2 service=__yuno__
+```
+
 ## gui_agent 1.9.2, gui_treedb 1.6.8: gobj-ui ^7.42.3 (2026-12-27)
 
 No change of code in the apps. When the reader changes view very fast, the table

@@ -442,3 +442,72 @@ describe("an answer stamped by the control center", () => {
         expect(warnings()).toEqual([]);
     });
 });
+
+/*  `stats-yuno` answers with EV_MT_STATS_ANSWER, not with
+ *  EV_MT_COMMAND_ANSWER: the agent asks the yuno its stats, and relays the
+ *  answer as it comes. Until gui_agent 1.9.2 the console did not subscribe
+ *  to it, and its panel stayed on "running…". The frames are the ones that a
+ *  control center 7.44.2 sent, handed to the real link by its transport.  */
+describe("the answer of stats-yuno", () => {
+    function relayed(console_gobj, seq, kw, cmd)
+    {
+        gobj_send_event(link, "EV_MT_STATS_ANSWER", Object.assign({
+            comment: "",
+            data: null,
+            schema: null,
+            __md_iev__: {
+                display_mode: "table",
+                console_node: NODE,
+                console_seq: String(seq),
+                __msg_type__: "__message__",
+                command_stack: [{command: cmd, kw: {}}, {command: "command-agent", kw: {}}],
+                stats_stack: [{stats: "", kw: {}}],
+                cc_answered_by: {id: "uuid-1", host: NODE}
+            }
+        }, kw), gobj_read_attr(link, "iev"));
+    }
+
+    function asked(name, cmd)
+    {
+        gobj_send_event(link, "EV_MT_COMMAND_ANSWER", {
+            result: 0,
+            comment: "Command sent to 1 nodes",
+            data: {agent_id: NODE, id: "uuid-1", host: NODE},
+            __md_iev__: {command_stack: [{command: "command-agent", kw: {}}]}
+        }, gobj_read_attr(link, "iev"));
+        const con = gobj_create(name, "C_AGENT_CONSOLE", {node: NODE}, host);
+        gobj_start(con);
+        gobj_send_event(con, "EV_ON_OPEN", {}, link);
+        con.priv.$input.value = cmd;
+        gobj_send_event(con, "EV_EXEC_COMMAND", {}, con);
+        logged.length = 0;
+        return con;
+    }
+
+    test("it is painted in the panel that asked", () => {
+        const con = asked("con_st1", "stats-yuno id=2");
+        expect(sent[sent.length - 1].kw.cmd2agent).toBe("stats-yuno id=2");
+        expect(con.priv.json_view).toBeFalsy();
+
+        relayed(con, con.priv.req_seq, {result: 0, data: {Error: 0, Info: 110}}, "stats-yuno id=2");
+        expect(con.priv.json_view).toBeTruthy();
+        expect(con.priv.json_view.priv.root).toEqual({Error: 0, Info: 110});
+        expect(errors()).toEqual([]);
+        expect(warnings()).toEqual([]);
+    });
+
+    test("a failure is said", () => {
+        const con = asked("con_st2", "stats-yuno id=2 service=nope");
+        relayed(con, con.priv.req_seq, {result: -1, comment: "Service not found: 'nope'"},
+            "stats-yuno id=2 service=nope");
+        expect(con.priv.$comment.textContent).toContain("Service not found: 'nope'");
+        expect(errors()).toEqual([]);
+    });
+
+    test("the late answer of an older command is not painted", () => {
+        const con = asked("con_st3", "stats-yuno id=2");
+        relayed(con, con.priv.req_seq - 1, {result: 0, data: {Info: 1}}, "stats-yuno id=3");
+        expect(con.priv.json_view).toBeFalsy();
+        expect(errors()).toEqual([]);
+    });
+});

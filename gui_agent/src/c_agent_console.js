@@ -9,7 +9,7 @@
  *      it uses the shared C_AGENT_LINK ("agent_link"), which owns the
  *      single C_IEVENT_CLI to the active agent. The console subscribes
  *      to the link's re-published events (EV_ON_OPEN/CLOSE/OPEN_ERROR/
- *      ID_NAK/MT_COMMAND_ANSWER) and sends commands with
+ *      ID_NAK/MT_COMMAND_ANSWER/MT_STATS_ANSWER) and sends commands with
  *      agent_link_command(). Connection state drives this panel's own
  *      status line; per-node liveness shows as a coloured glyph on the
  *      workspace tabs (C_APP), not a global toolbar dot.
@@ -223,6 +223,7 @@ function mt_create(gobj)
         gobj_subscribe_event(link, "EV_ON_OPEN_ERROR", {}, gobj);
         gobj_subscribe_event(link, "EV_ON_ID_NAK", {}, gobj);
         gobj_subscribe_event(link, "EV_MT_COMMAND_ANSWER", {}, gobj);
+        gobj_subscribe_event(link, "EV_MT_STATS_ANSWER", {}, gobj);
     }
 
     /*  config_svc is used for the persistent display_mode.  This panel
@@ -2272,6 +2273,9 @@ function ac_json_expand_path(gobj, event, kw, src)
  *  only the answers to OUR commands, which are the ones that echo this
  *  panel's markers in __md_iev__ (console_seq, or the "cache" purpose
  *  of the help fetch). An unmarked answer is somebody else's.
+ *
+ *  EV_MT_STATS_ANSWER comes here too: it is how the agent answers
+ *  `stats-yuno` (it relays the answer of the yuno), with the same markers.
  ***************************************************************/
 function ac_mt_command_answer(gobj, event, kw, src)
 {
@@ -2440,6 +2444,7 @@ function create_gclass(gclass_name)
             ["EV_ON_OPEN_ERROR",     ac_on_open_error,     null],
             ["EV_ON_ID_NAK",         ac_on_id_nak,         null],
             ["EV_MT_COMMAND_ANSWER", ac_mt_command_answer, null],
+            ["EV_MT_STATS_ANSWER",   ac_mt_command_answer, null],
             ["EV_RUN_HISTORY",       ac_run_history,       null],
             ["EV_TIMEOUT",           ac_timeout,           null],
             /*  from the card: input row, popovers, status row  */
@@ -2473,6 +2478,7 @@ function create_gclass(gclass_name)
         ["EV_ON_OPEN_ERROR",     0],
         ["EV_ON_ID_NAK",         0],
         ["EV_MT_COMMAND_ANSWER", 0],
+        ["EV_MT_STATS_ANSWER",   0],
         ["EV_RUN_HISTORY",       0],
         ["EV_TIMEOUT",           0],
         ["EV_EXEC_COMMAND",      0],
