@@ -136,6 +136,7 @@ let PRIVATE_DATA = {
     $count:       null,   /*  "N connections · K to browse"  */
     delete_modal: null,   /*  the remove-several box, while it is up  */
     connect_modal: null,  /*  the connect-several box, while it is up  */
+    paste_modal:  null,   /*  the paste box, while it is up  */
     $search:      null,
     search:       "",     /*  survives a reload (a scan finishing)  */
     import_notice: null,  /*  {added, skipped}: kept, so it survives a language change  */
@@ -226,6 +227,14 @@ function mt_stop(gobj)
         gobj_unsubscribe_event(shell, "EV_LANGUAGE_CHANGED", {}, gobj);
     }
 
+    /*
+     *  A dialog that outlives its view sends to a gobj that is gone
+     */
+    for(const name of ["delete_modal", "connect_modal", "paste_modal"]) {
+        if(gobj.priv[name]) {
+            gobj.priv[name].close();
+        }
+    }
 
     let table = gobj_read_attr(gobj, "tabulator");
     if(table) {
@@ -332,9 +341,15 @@ function build_ui(gobj)
         }
         file.text()
             .then((text) => {
+                if(gobj_is_destroying(gobj)) {
+                    return;     /*  Settings left while the file was read  */
+                }
                 gobj_send_event(gobj, "EV_IMPORT_CONNS", {text: text}, gobj);
             })
             .catch((e) => {
+                if(gobj_is_destroying(gobj)) {
+                    return;
+                }
                 gobj_send_event(gobj, "EV_IMPORT_CONNS",
                     {text: "", error: String(e)}, gobj);
             });
@@ -2004,12 +2019,18 @@ function ac_paste_conns(gobj, event, kw, src)
     }
 
     read.then((text) => {
+        if(gobj_is_destroying(gobj)) {
+            return;     /*  Settings left while Chrome asked for its permission  */
+        }
         if(!text || !text.trim()) {
             open_paste_dialog(gobj, "");
             return;
         }
         gobj_send_event(gobj, "EV_IMPORT_CONNS", {text: text}, gobj);
     }).catch(() => {
+        if(gobj_is_destroying(gobj)) {
+            return;
+        }
         open_paste_dialog(gobj, "");
     });
 
@@ -2021,6 +2042,7 @@ function ac_paste_conns(gobj, event, kw, src)
  ***************************************************************/
 function open_paste_dialog(gobj, text)
 {
+    let priv = gobj.priv;
     let shell = yui_shell_of(gobj);
     if(!shell) {
         log_error(`${gobj_short_name(gobj)}: no shell, cannot open the paste box`);
@@ -2047,17 +2069,20 @@ function open_paste_dialog(gobj, text)
     let $box = createElement2(
         ["div", {class: "CONNECTIONS_PASTE_BOX"}, [$area, $ok]]);
 
-    let modal = yui_shell_show_modal(shell, $box, {
+    priv.paste_modal = yui_shell_show_modal(shell, $box, {
         dialog:        true,
         logical_class: "CONNECTIONS_PASTE_DIALOG",
         title:         "paste",
-        t:             t
+        t:             t,
+        on_close: function() {
+            priv.paste_modal = null;
+        }
     });
 
     $ok.addEventListener("click", () => {
         let value = $area.value;
-        if(modal && typeof modal.close === "function") {
-            modal.close();
+        if(priv.paste_modal) {
+            priv.paste_modal.close();
         }
         gobj_send_event(gobj, "EV_IMPORT_CONNS", {text: value}, gobj);
     });

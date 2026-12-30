@@ -19,6 +19,7 @@ import {
     gobj_save_persistent_attrs,
     gobj_subscribe_event,
     gobj_publish_event,
+    kw_get_str, kw_flag_t,
 } from "@yuneta/gobj-js";
 
 import {cc_may} from "./agent_helpers.js";
@@ -397,6 +398,29 @@ function agent_config_remove_shortkey(gobj, key)
 
 
                     /***************************
+                     *      Actions
+                     ***************************/
+
+
+
+
+/***************************************************************
+ *  Drop a node from a workspace, which closes its tab. A view that
+ *  lives in that tab POSTS this event here: the change of the
+ *  selection destroys the view, so the view cannot be running then.
+ ***************************************************************/
+function ac_remove_selected_node(gobj, event, kw, src)
+{
+    let workspace = kw_get_str(gobj, kw, "workspace", "", kw_flag_t.KW_REQUIRED);
+    let id = kw_get_str(gobj, kw, "id", "", kw_flag_t.KW_REQUIRED);
+    agent_config_remove_selected_node(gobj, workspace, id);
+    return 0;
+}
+
+
+
+
+                    /***************************
                      *              FSM
                      ***************************/
 
@@ -427,13 +451,16 @@ function create_gclass(gclass_name)
      *          States
      *---------------------------------------------*/
     const states = [
-        ["ST_IDLE", []]
+        ["ST_IDLE", [
+            ["EV_REMOVE_SELECTED_NODE",   ac_remove_selected_node,    null]
+        ]]
     ];
 
     /*---------------------------------------------*
      *          Events
      ***************************************************************/
     const event_types = [
+        ["EV_REMOVE_SELECTED_NODE",   0],
         ["EV_ACTIVE_NODE_CHANGED",    event_flag_t.EVF_OUTPUT_EVENT|event_flag_t.EVF_NO_WARN_SUBS],
         ["EV_SELECTED_NODES_CHANGED", event_flag_t.EVF_OUTPUT_EVENT|event_flag_t.EVF_NO_WARN_SUBS]
     ];

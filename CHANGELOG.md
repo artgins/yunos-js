@@ -8,6 +8,17 @@ the JS yunos — the most active-changing layer — evolve on their own line.
 
 ## Unreleased
 
+- **gui_agent: `exit` in a Terminal tab closes the tab with no error.** The view
+  of the tab was destroyed inside its own action, and gobj-js said so with an
+  ERROR in the log. Now the service of the configuration takes the node out of
+  the workspace, with the event `EV_REMOVE_SELECTED_NODE`, and the view is not
+  running when it goes. Test: `c_agent_tty.close_tab.wiring.test.js`.
+- **gui_treedb: nothing arrives at a Connections page that is gone.** If you left
+  the page while Chrome asked for the permission of the clipboard, or while a
+  file was read, the answer was sent to the view that was destroyed. And the
+  three dialogs of the page (connect several, remove several, paste) stayed open
+  after the page. Now they close with it. Test:
+  `c_treedb_connections.wiring.test.js`.
 - **The texts that no code uses are out of the locales**: 47 keys of gui_agent
   and 32 of gui_treedb, in the two languages. Each one was searched in the app,
   in gobj-ui, in gobj-js and in the C sources. Nothing changes on the screen.

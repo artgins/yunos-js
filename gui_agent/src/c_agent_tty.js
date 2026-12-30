@@ -76,7 +76,6 @@ import {
     agent_link_answer_is_of_node,
 } from "./c_agent_link.js";
 import {answered_command} from "./agent_helpers.js";
-import {agent_config_remove_selected_node} from "./c_agent_config.js";
 import {current_theme} from "./theme.js";
 import {install_touch_scroll} from "./tty_touch_scroll.js";
 
@@ -1156,23 +1155,6 @@ function ac_timeout(gobj, event, kw, src)
 }
 
 /***************************************************************
- *  Posted by ac_tty_close: drop this node from its workspace, which
- *  closes the tab. It cannot run inside ac_tty_close — deselecting
- *  rebuilds the workspace tabs and would destroy THIS view from
- *  inside its own published-event callback.
- ***************************************************************/
-function ac_close_tab(gobj, event, kw, src)
-{
-    let ws = (kw && kw.workspace) || "";
-    let node = (kw && kw.node) || "";
-    let config = gobj_find_service("agent_config", false);
-    if(config && node) {
-        agent_config_remove_selected_node(config, ws, node);
-    }
-    return 0;
-}
-
-/***************************************************************
  *  Link in session — (re)open a console if none is live.
  ***************************************************************/
 function ac_on_open(gobj, event, kw, src)
@@ -1245,14 +1227,19 @@ function ac_tty_close(gobj, event, kw, src)
     }
     /*
      *  A deliberate exit (the shell ended) closes the whole tab: deselect this
-     *  node from its workspace, same as clicking the tab ✕. Deferred (see
-     *  ac_close_tab) — deselecting now rebuilds the workspace tabs and would
-     *  destroy THIS view from inside its own published-event callback.
+     *  node from its workspace, same as clicking the tab ✕. Deselecting
+     *  rebuilds the workspace tabs and destroys THIS view, so it is posted,
+     *  and to the service that holds the selection: an event posted to this
+     *  gobj would destroy it inside its own action.
      */
-    gobj_post_event(gobj, "EV_CLOSE_TAB", {
-        workspace: gobj_read_attr(gobj, "workspace") || "terminal",
-        node:      gobj_read_attr(gobj, "node") || ""
-    }, gobj);
+    let config = gobj_find_service("agent_config", true);
+    let node = gobj_read_attr(gobj, "node") || "";
+    if(config && node) {
+        gobj_post_event(config, "EV_REMOVE_SELECTED_NODE", {
+            workspace: gobj_read_attr(gobj, "workspace") || "terminal",
+            id:        node
+        }, gobj);
+    }
     return 0;
 }
 
@@ -1368,7 +1355,6 @@ function create_gclass(gclass_name)
             ["EV_RECONNECT", ac_reconnect, null],
             ["EV_FONT_SIZE", ac_font_size, null],
             ["EV_KEY",       ac_key,       null],
-            ["EV_CLOSE_TAB", ac_close_tab, null],
             ["EV_TIMEOUT",   ac_timeout,   null]
         ]]
     ];
@@ -1387,7 +1373,6 @@ function create_gclass(gclass_name)
         ["EV_RECONNECT", 0],
         ["EV_FONT_SIZE", 0],
         ["EV_KEY",       0],
-        ["EV_CLOSE_TAB", 0],
         ["EV_TIMEOUT",   0]
     ];
 

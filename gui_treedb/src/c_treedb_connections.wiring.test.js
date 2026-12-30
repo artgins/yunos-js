@@ -19,6 +19,10 @@
  *      - "K to browse" over the table changes language: its word carries
  *        its key. Up to gui_treedb 1.5.2 it was one text, and it stayed
  *        in the language it was drawn in until the next reload.
+ *      - What the browser answers late (the clipboard, a file) after the
+ *        page was left does nothing, and a dialog of the page closes with
+ *        it. Up to gui_treedb 1.6.9 the answer was sent to a view that was
+ *        gone, and an OK of the paste box too.
  *
  *          Copyright (c) 2026, ArtGins.
  *          All Rights Reserved.
@@ -35,6 +39,7 @@ globalThis.ResizeObserver = class {
 };
 
 const tables = vi.hoisted(() => []);
+const modals = vi.hoisted(() => []);
 vi.mock("tabulator-tables", () => {
     class FakeTabulator {
         constructor(el, options) {
@@ -108,7 +113,18 @@ vi.mock("@yuneta/gobj-ui/src/yui_inputs.js", () => ({
 vi.mock("@yuneta/gobj-ui/src/shell_modals.js", () => ({
     yui_shell_confirm_yesno: () => {},
     yui_shell_confirm_danger: () => {},
-    yui_shell_show_modal: () => ({close() {}}),
+    yui_shell_show_modal: (shell, $content, opts) => {
+        const modal = {
+            opts: opts,
+            open: true,
+            close() {
+                modal.open = false;
+                opts.on_close();
+            }
+        };
+        modals.push(modal);
+        return modal;
+    },
 }));
 
 const test_shell = vi.hoisted(() => ({shell: null}));
@@ -180,6 +196,7 @@ beforeAll(async () => {
 beforeEach(async () => {
     logged.length = 0;
     tables.length = 0;
+    modals.length = 0;
     await i18next.changeLanguage("en");
     const config = gobj_find_service("treedb_config", true);
     gobj_send_event(config, "EV_SET_CONNECTIONS", {connections: CONNECTIONS}, host);
@@ -191,10 +208,16 @@ beforeEach(async () => {
     });
 });
 
-afterEach(() => {
-    gobj_stop(view);
-    gobj_destroy(view);
-});
+function leave_the_page()
+{
+    if(view) {
+        gobj_stop(view);
+        gobj_destroy(view);
+        view = null;
+    }
+}
+
+afterEach(leave_the_page);
 
 function table()
 {
@@ -329,6 +352,81 @@ describe("the count over the table", () => {
         await i18next.changeLanguage("es");
         gobj_publish_event(test_shell.shell, "EV_LANGUAGE_CHANGED", {});
         expect($count.textContent).toBe("1 a examinar");
+        expect(errors()).toEqual([]);
+    });
+});
+
+describe("the page is left while the browser works", () => {
+
+    const EXPORT = JSON.stringify({connections: [
+        {label: "east", url: "wss://east:1600", remote_yuno_role: "r", remote_yuno_service: "s"}
+    ]});
+
+    /*  A promise of the browser that the test settles when it wants  */
+    function browser_promise()
+    {
+        let settle = null;
+        const promise = new Promise((resolve, reject) => {
+            settle = {resolve, reject};
+        });
+        return Object.assign(settle, {promise});
+    }
+
+    function connections()
+    {
+        return gobj_read_attr(gobj_find_service("treedb_config", true), "connections").length;
+    }
+
+    function paste(promise)
+    {
+        Object.defineProperty(navigator, "clipboard",
+            {configurable: true, value: {readText: () => promise}});
+        gobj_send_event(view, "EV_PASTE_CONNS", {}, view);
+    }
+
+    function pick_file(promise)
+    {
+        const $file = gobj_read_attr(view, "$container").querySelector("input[type=file]");
+        Object.defineProperty($file, "files", {configurable: true, value: [{text: () => promise}]});
+        Object.defineProperty($file, "value", {configurable: true, writable: true, value: ""});
+        $file.dispatchEvent(new Event("change"));
+    }
+
+    test("the clipboard answers with the page there: the connection is added", async () => {
+        const clipboard = browser_promise();
+        paste(clipboard.promise);
+        clipboard.resolve(EXPORT);
+        await next_turn();
+        expect(connections()).toBe(CONNECTIONS.length + 1);
+        expect(errors()).toEqual([]);
+    });
+
+    test.each([
+        ["the clipboard answers",       paste,      "resolve"],
+        ["the clipboard is refused",    paste,      "reject"],
+        ["the file is read",            pick_file,  "resolve"],
+        ["the file cannot be read",     pick_file,  "reject"],
+    ])("%s after the page was left: nothing", async (name, ask, how) => {
+        const answer = browser_promise();
+        ask(answer.promise);
+        leave_the_page();
+        answer[how](EXPORT);
+        await next_turn();
+        expect(connections()).toBe(CONNECTIONS.length);
+        expect(modals).toEqual([]);
+        expect(errors()).toEqual([]);
+    });
+
+    test.each([
+        ["EV_CONNECT_MANY", "CONNECTIONS_CONNECT_DIALOG"],
+        ["EV_DELETE_MANY",  "CONNECTIONS_DELETE_DIALOG"],
+        ["EV_PASTE_CONNS",  "CONNECTIONS_PASTE_DIALOG"],
+    ])("the dialog of %s closes with the page", async (event, logical_class) => {
+        Object.defineProperty(navigator, "clipboard", {configurable: true, value: null});
+        gobj_send_event(view, event, {}, view);
+        expect(modals.map((m) => [m.opts.logical_class, m.open])).toEqual([[logical_class, true]]);
+        leave_the_page();
+        expect(modals[0].open).toBe(false);
         expect(errors()).toEqual([]);
     });
 });
