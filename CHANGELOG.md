@@ -6,6 +6,14 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## Unreleased
+
+- **The texts that no code uses are out of the locales**: 47 keys of gui_agent
+  and 32 of gui_treedb, in the two languages. Each one was searched in the app,
+  in gobj-ui, in gobj-js and in the C sources. Nothing changes on the screen.
+  The list `UNSEEN` of `i18n_keys_seen.test.js` holds 69 and 35 keys now. The
+  app uses them, but `validate-locales` cannot follow them.
+
 ## gui_agent 1.9.5, gui_treedb 1.6.9: gobj-ui ^7.44.0 (2026-12-29)
 
 No change of code in the apps. On a phone, the title of a window is whole: the

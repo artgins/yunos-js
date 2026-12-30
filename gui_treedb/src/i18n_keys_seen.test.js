@@ -16,9 +16,10 @@
  *      This test asks the SAME reader the prebuild runs (the
  *      validate-locales of the gobj-ui this app builds with) which keys of
  *      the English locale it finds used, and compares the rest with
- *      UNSEEN below -- the keys nobody has made visible yet: some are
- *      asked for by gobj-ui at run time, some reach t() through a helper
- *      nobody marked, and some may be dead. The list may only shrink:
+ *      UNSEEN below -- the keys nobody has made visible yet: most reach
+ *      t() through a helper of the app that nobody marked, and a few are
+ *      the names of data (a column or a topic of a treedb: `state`,
+ *      `email`, `__icons__`). The list may only shrink:
  *
  *        - a key that is unseen and not in the list fails: publish and mark
  *          it, never add it here;
@@ -48,53 +49,22 @@ const UNSEEN = [
     "application",
     "auth bff",
     "bad services answer",
-    "browse every service",
-    "browse this service",
     "cause",
     "class",
-    "clear search",
-    "confirm",
     "connection closed",
-    "connection to backend refused",
-    "discard",
-    "filter keys",
-    "filter the loaded keys",
     "from rowid",
-    "gclass traces survive a restart, gobj traces end with the yuno",
     "global",
-    "hide services",
-    "hook column",
-    "hook topic",
     "host",
-    "item",
     "keys (regex)",
     "leave blank for the full key",
-    "legend",
-    "load more",
     "logged in as",
-    "no methods declared",
-    "no registered url for remote service",
-    "no yuneta backend url available",
     "nodes",
     "none",
     "page",
-    "previous page",
-    "realtime coming soon",
     "regex over the keys",
-    "remote service",
-    "remove selected",
-    "remove {{n}} connections",
-    "reset sizes",
-    "reset topic sizes",
-    "reset zoom",
     "rows and flags",
     "scan timeout",
-    "search in the loaded records",
-    "search records",
-    "select dates please",
     "services failed",
-    "show services",
-    "slide bar to choose option",
     "state",
     "tenant",
     "the file could not be read",
@@ -106,8 +76,7 @@ const UNSEEN = [
     "user-flag mask clear",
     "user-flag mask set",
     "user_flag bits",
-    "which clock, and which period",
-    "{{n}} more"
+    "which clock, and which period"
 ];
 
 /***************************************************************
