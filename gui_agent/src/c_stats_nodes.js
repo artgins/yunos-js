@@ -37,6 +37,7 @@ import {
     gobj_subscribe_event,
     gobj_unsubscribe_event,
     gobj_short_name,
+    gobj_is_destroying,
     gobj_find_service,
     createElement2,
     refresh_language,
@@ -1326,6 +1327,9 @@ function ac_render_tree(gobj, event, kw, src)
                 }
             });
             Promise.resolve(table.setData(tree)).then(function() {
+                if(gobj_is_destroying(gobj)) {
+                    return;     /*  the page left while the table drew  */
+                }
                 table.getRows().forEach(function(row) {
                     let d = row.getData();
                     if(d && open[d.id] && row.treeExpand) {
@@ -1335,6 +1339,9 @@ function ac_render_tree(gobj, event, kw, src)
                 render_fold(gobj);
                 render_header_check(gobj);
             }).catch(function(err) {
+                if(gobj_is_destroying(gobj)) {
+                    return;     /*  its table was destroyed with it  */
+                }
                 log_error(`${gobj_short_name(gobj)}: setData failed: ${err && err.message}`);
             });
         } else {
@@ -1591,6 +1598,9 @@ function finish_conns_scan(gobj)
 
     let text = JSON.stringify(doc, null, 4);
     let done = () => {
+        if(gobj_is_destroying(gobj)) {
+            return;     /*  the page left while the browser copied  */
+        }
         yui_button_mark_done(priv.$copy_conns, `${connections.length} ${t("copied")}`);
         set_timeout(priv.gobj_timer, 1800);
     };
@@ -1917,6 +1927,9 @@ function ac_copy_json(gobj, event, kw, src)
     let priv = gobj.priv;
 
     yui_copy_table_json(tabulator).then(function(copied) {
+        if(gobj_is_destroying(gobj)) {
+            return;     /*  the page left while the browser copied  */
+        }
         if(!copied) {
             log_error(`${gobj_short_name(gobj)}: nothing copied to the clipboard`);
             return;

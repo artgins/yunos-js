@@ -61,6 +61,7 @@ import {
     msg_iev_read_key,
     kw_get_local_storage_value,
     kw_set_local_storage_value,
+    gobj_is_destroying,
 } from "@yuneta/gobj-js";
 
 import {t} from "i18next";
@@ -992,6 +993,9 @@ function paste_clipboard(gobj)
      *  a denied clipboard, so it belongs in the trace like any other state
      *  change.  */
     let fail = () => {
+        if(gobj_is_destroying(gobj)) {
+            return;     /*  the tab closed while the browser asked  */
+        }
         if($b) {
             if(!priv.paste_label) {
                 priv.paste_label = $b.textContent;

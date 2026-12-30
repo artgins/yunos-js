@@ -1522,6 +1522,9 @@ function copy_response(gobj)
  ***************************************************************/
 function flash_copied(gobj)
 {
+    if(gobj_is_destroying(gobj)) {
+        return;     /*  the page left while the browser copied  */
+    }
     let priv = gobj.priv;
     if(!priv.$copy) {
         return;

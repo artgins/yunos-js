@@ -91,6 +91,7 @@ import {
     escapeHtml,
     msg_iev_write_key,
     msg_iev_read_key,
+    gobj_is_destroying,
 } from "@yuneta/gobj-js";
 
 import i18next, {t} from "i18next";
@@ -1760,6 +1761,9 @@ function ac_disable_user(gobj, event, kw, src)
         t: t, logical_class: "USERS_CONFIRM_DISABLE_DIALOG",
         yes_label: "disable user", no_label: "cancel"
     }).then((yes) => {
+        if(gobj_is_destroying(gobj)) {
+            return;     /*  the page left while the dialog was up  */
+        }
         if(yes) {
             gobj_send_event(gobj, "EV_DISABLE_CONFIRMED", {username: user.id}, gobj);
         }
@@ -1805,6 +1809,9 @@ function ac_delete_user(gobj, event, kw, src)
         t: t, logical_class: "USERS_CONFIRM_DELETE_DIALOG",
         confirm_label: "delete user", cancel_label: "cancel"
     }).then((yes) => {
+        if(gobj_is_destroying(gobj)) {
+            return;     /*  the page left while the dialog was up  */
+        }
         if(yes) {
             gobj_send_event(gobj, "EV_DELETE_CONFIRMED",
                 {username: user.id, force: user.roles.length > 0}, gobj);
@@ -2090,6 +2097,9 @@ function ac_delete_role(gobj, event, kw, src)
         t: t, logical_class: "USERS_CONFIRM_DELETE_ROLE_DIALOG",
         confirm_label: "delete role", cancel_label: "cancel"
     }).then((yes) => {
+        if(gobj_is_destroying(gobj)) {
+            return;     /*  the page left while the dialog was up  */
+        }
         if(yes) {
             gobj_send_event(gobj, "EV_DELETE_ROLE_CONFIRMED", {role_id: role.id}, gobj);
         }

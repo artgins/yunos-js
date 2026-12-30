@@ -19,6 +19,12 @@ the JS yunos — the most active-changing layer — evolve on their own line.
   three dialogs of the page (connect several, remove several, paste) stayed open
   after the page. Now they close with it. Test:
   `c_treedb_connections.wiring.test.js`.
+- **The answer of the browser to a view that is gone is dropped, in every view.**
+  The clipboard, a confirmation dialog and a table that draws its rows answer
+  later. If you left the page before that, the answer marked a button or started
+  a timer of a view that was destroyed, with an ERROR in the log. The Nodes,
+  Statistics, Users, Console and Terminal views of gui_agent, and the picker and
+  the timeranger2 view of gui_treedb, look at it first now.
 - **The texts that no code uses are out of the locales**: 47 keys of gui_agent
   and 32 of gui_treedb, in the two languages. Each one was searched in the app,
   in gobj-ui, in gobj-js and in the C sources. Nothing changes on the screen.

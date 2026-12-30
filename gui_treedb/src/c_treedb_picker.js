@@ -36,6 +36,7 @@
 import {
     SDATA, SDATA_END, data_type_t,
     gclass_create, log_error, log_warning, gobj_short_name, gobj_name,
+    gobj_is_destroying,
     gobj_read_attr, gobj_write_attr,
     gobj_subscribe_event,
     gobj_unsubscribe_event,
@@ -682,6 +683,9 @@ function reload_table(gobj)
     }
 
     Promise.resolve(table.replaceData(rows)).then(function() {
+        if(gobj_is_destroying(gobj)) {
+            return;     /*  the page left while the table drew  */
+        }
         apply_search(gobj);
         table.getRows().forEach(function(row) {
             let d = row.getData();
@@ -706,6 +710,9 @@ function reload_table(gobj)
             return restore_view_position(table, where);
         }
     }).catch(function(err) {
+        if(gobj_is_destroying(gobj)) {
+            return;     /*  its table was destroyed with it  */
+        }
         log_warning(`${gobj_short_name(gobj)}: table mid-rebuild: ${err && err.message}`);
     });
 }

@@ -54,6 +54,7 @@ import {
     gobj_subscribe_event,
     gobj_unsubscribe_event,
     gobj_short_name,
+    gobj_is_destroying,
     gobj_find_service,
     createElement2,
     refresh_language,
@@ -949,6 +950,9 @@ function ac_copy_json(gobj, event, kw, src)
     let priv = gobj.priv;
 
     yui_copy_table_json(tabulator).then(function(copied) {
+        if(gobj_is_destroying(gobj)) {
+            return;     /*  the page left while the browser copied  */
+        }
         if(!copied) {
             log_error(`${gobj_short_name(gobj)}: nothing copied to the clipboard`);
             return;

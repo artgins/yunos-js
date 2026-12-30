@@ -4963,8 +4963,14 @@ function copy_to_clipboard(gobj, text)
         return -1;
     }
     navigator.clipboard.writeText(text).then(function() {
+        if(gobj_is_destroying(gobj)) {
+            return;     /*  the view went away while the browser copied  */
+        }
         gobj_send_event(gobj, "EV_COPY_DONE", {ok: true}, gobj);
     }).catch(function(e) {
+        if(gobj_is_destroying(gobj)) {
+            return;     /*  the view went away while the browser copied  */
+        }
         log_error(`${gobj_short_name(gobj)}: clipboard write failed: ${e}`);
         gobj_send_event(gobj, "EV_COPY_DONE", {ok: false}, gobj);
     });
