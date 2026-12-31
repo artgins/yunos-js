@@ -155,6 +155,12 @@ export const USERS_ROLE_FIELD_I18N_KEYS = [
     "role scope", "role disabled", "give own scope", "own scope of the permission"
 ];
 
+/*  The sentences of the view in its message line: `priv.message.key`.  */
+export const USERS_MESSAGE_I18N_KEYS = [
+    "users not read", "users write failed", "users write not answered",
+    "users write not sent"
+];
+
 /*  Marker of this tab's requests in __md_iev__: the link re-publishes
  *  every answer to every panel.  */
 const PURPOSE = "users";
@@ -892,7 +898,8 @@ function render_message(gobj)
     let cls = msg.kind === "error" ? "has-text-danger" : (msg.kind === "ok" ? "has-text-success" : "");
     $m.className = `USERS_MESSAGE mb-2 ${cls}`;
     if(msg.key) {
-        $m.appendChild(createElement2(["span", {class: "USERS_MESSAGE_KEY", i18n: msg.key}, t(msg.key)]));
+        $m.appendChild(createElement2(["span", {class: "USERS_MESSAGE_KEY", i18n: /* i18n: USERS_MESSAGE_I18N_KEYS */ msg.key},
+            t(/* i18n: USERS_MESSAGE_I18N_KEYS */ msg.key)]));
     }
     if(msg.text) {
         $m.appendChild(createElement2(
@@ -1538,7 +1545,7 @@ function ac_open_user(gobj, event, kw, src)
     $delete.addEventListener("click", () =>
         gobj_send_event(gobj, "EV_DELETE_USER", {username: user.id}, gobj));
 
-    let toggle_key = user.disabled ? "enable user" : "disable user";
+    const toggle_key = user.disabled ? "enable user" : "disable user";
     let $toggle = createElement2(button_spec("USERS_SHEET_TOGGLE",
         user.disabled ? "yi-user-check" : "yi-user-slash", toggle_key, true));
     $toggle.disabled = !writable;
@@ -1677,10 +1684,8 @@ function ac_create_user(gobj, event, kw, src)
 {
     let priv = gobj.priv;
     let username = String(kw.username || "").trim();
-    let problem = username_problem(username);
-    if(!problem && find_user(gobj, username)) {
-        problem = "user already exists";
-    }
+    const problem = username_problem(username) ||
+        (find_user(gobj, username) ? "user already exists" : "");
     if(problem) {
         if(priv.new_dialog) {
             priv.new_dialog.$error.textContent = t(problem);
@@ -1966,7 +1971,7 @@ function ac_open_role(gobj, event, kw, src)
     $delete.addEventListener("click", () =>
         gobj_send_event(gobj, "EV_DELETE_ROLE", {role_id: r.id}, gobj));
 
-    let save_key = is_new ? "create role" : "save role";
+    const save_key = is_new ? "create role" : "save role";
     let $save = createElement2(button_spec("USERS_ROLE_SAVE", is_new ? "yi-plus" : "yi-floppy-disk",
         save_key, true, "is-link"));
     $save.disabled = locked;

@@ -44,30 +44,9 @@ const APP = new URL("../", import.meta.url);
 const GOBJ_UI = pathToFileURL(createRequire(import.meta.url).resolve("@yuneta/gobj-ui/src/c_yui_shell.js"));
 const V = await import(new URL("../scripts/validate-locales.mjs", GOBJ_UI).href);
 
-/*  The reads nobody follows yet: the file, the place, the value read  */
-const NOT_FOLLOWED = [
-    "c_app.js: property `key`",
-    "c_tranger_view.js: attribute `label`",
-    "c_tranger_view.js: property `label`",
-    "c_tranger_view.js: property `label`",
-    "c_tranger_view.js: property `label`",
-    "c_tranger_view.js: property `mode`",
-    "c_tranger_view.js: property `ph`",
-    "c_tranger_view.js: property `subtitle`",
-    "c_tranger_view.js: property `title`",
-    "c_tranger_view.js: t `label`",
-    "c_tranger_view.js: t `label`",
-    "c_tranger_view.js: t `label`",
-    "c_tranger_view.js: t `label`",
-    "c_tranger_view.js: t `mode`",
-    "c_tranger_view.js: t `ph`",
-    "c_tranger_view.js: t `subtitle`",
-    "c_tranger_view.js: t `title`",
-    "c_treedb_connections.js: t `err.error`",
-    "login.js: t `el.dataset.i18nAriaLabel`",
-    "login.js: t `el.dataset.i18nTitle`",
-    "login.js: t `key`"
-];
+/*  The reads nobody follows: the file, the place, the value read. None:
+ *  it stays empty.  */
+const NOT_FOLLOWED = [];
 
 /***************************************************************
  *  Is a leaf a `let` / `var` the reader follows to its literals
@@ -85,6 +64,17 @@ function is_literal_let(leaf)
 }
 
 /***************************************************************
+ *  Is a leaf a parameter that the app declares as a key position of
+ *  its function (`key_functions` in its package.json)? The check
+ *  reads the key in each call then.
+ ***************************************************************/
+function is_own_position(leaf, url, own)
+{
+    return leaf.kind === "param" && own.some((entry) => entry.module === url.href &&
+        entry.name === leaf.binding.name && entry.keys.includes(`${leaf.binding.index}${leaf.path}`));
+}
+
+/***************************************************************
  *  The reads of the app's source whose key the reader cannot
  *  follow and nobody marked
  ***************************************************************/
@@ -93,6 +83,7 @@ function not_followed()
     let pkg = JSON.parse(readFileSync(new URL("package.json", APP), "utf8"));
     let cfg = pkg["validate-locales"] || {};
     let ctx = {attr_keys: new Set(cfg.attr_keys || []), array_keys: new Set(cfg.array_keys || [])};
+    let own = V.app_key_functions(cfg.key_functions);
     let src = new URL("src/", APP);
     let out = [];
     for(let url of V.source_files(src, new URL("locales/", src))) {
@@ -106,7 +97,7 @@ function not_followed()
             }
             for(let leaf of place.leaves) {
                 if(["key", "nothing", "dom"].includes(leaf.kind) || V.marker_of(leaf, markers) ||
-                        is_literal_let(leaf)) {
+                        is_literal_let(leaf) || is_own_position(leaf, url, own)) {
                     continue;
                 }
                 let n = leaf.node || place.node;

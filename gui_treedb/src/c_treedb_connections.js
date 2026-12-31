@@ -106,6 +106,16 @@ import {
  ***************************************************************/
 const GCLASS_NAME = "C_TREEDB_CONNECTIONS";
 
+/*  What the box of errors says: the failures of a discovery
+ *  (C_TREEDB_LINKS), and those of a file of connections. The comment of a
+ *  backend goes there too, as it came.  */
+export const SCAN_ERROR_I18N_KEYS = [
+    "scan failed", "scan timeout", "connection closed", "backend not connected",
+    "services failed", "bad services answer",
+    "the file could not be read", "the file is not a connections export",
+    "the file holds no usable connection"
+];
+
 /*  The name under which the table keeps its rows per page (gobj-ui
  *  yui_table_standard.js), in the browser.  */
 const TABLE_ID = "connections";
@@ -667,7 +677,8 @@ function show_scan_errors(gobj, errors)
     }
     for(let err of errors) {
         let $line = createElement2(["div", {class: "CONNECTIONS_SCAN_ERROR"}, []]);
-        $line.textContent = (err.yuno ? `${err.yuno}: ` : "") + t(err.error || "scan failed");
+        $line.textContent = (err.yuno ? `${err.yuno}: ` : "") +
+            t(/* i18n: SCAN_ERROR_I18N_KEYS */ err.error || "scan failed");
         $box.appendChild($line);
     }
     $box.classList.remove("is-hidden");

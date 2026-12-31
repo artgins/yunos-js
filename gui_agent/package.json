@@ -1,7 +1,7 @@
 {
   "name": "gui-agent",
   "private": true,
-  "version": "1.9.5",
+  "version": "1.9.6",
   "license": "MIT",
   "type": "module",
   "description": "Yuneta Agent Console — web SPA (gobj-ui v2 declarative shell) to operate yuneta agents: control-plane CLI, treedb, stats. Connection and auth URLs are configured by the user and stored locally in the browser (no private data committed).",
@@ -23,8 +23,8 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-serialize": "^0.14.0",
     "@xterm/xterm": "^6.0.0",
-    "@yuneta/gobj-js": "^7.36.0",
-    "@yuneta/gobj-ui": "^7.44.0",
+    "@yuneta/gobj-js": "^7.45.0",
+    "@yuneta/gobj-ui": "^7.45.0",
     "bulma": "^1.0.4",
     "i18next": "^27.2.17",
     "tabulator-tables": "^6.7.1",
@@ -39,5 +39,14 @@
     "playwright": "^1.66.1",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "validate-locales": {
+    "key_functions": {
+      "src/c_account_view.js": {"page_header": ["0", "2"], "font_button": ["1"], "row": ["0"]},
+      "src/c_agent_console.js": {"build_popover": ["3"], "mk_sort_btn": ["1"]},
+      "src/c_agent_treedb_view.js": {"mode_button": ["2"]},
+      "src/c_agent_tty.js": {"set_status": ["1"]},
+      "src/c_agent_users.js": {"button_spec": ["2"], "role_field": ["1", "3"]}
+    }
   }
 }

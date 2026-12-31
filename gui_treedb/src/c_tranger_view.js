@@ -3084,7 +3084,8 @@ function add_card(gobj, key, mode, match_cond, restoring)
      *  " · " nor a hard space survives — the separator would land glued to both
      *  halves.  */
     title_children.push(["span", {class: "mx-1"}, "·"]);
-    title_children.push(["span", {i18n: mode}, t(mode)]);
+    const mode_key = mode === "live" ? "live" : "rows";
+    title_children.push(["span", {i18n: mode_key}, t(mode_key)]);
     head_children.push(["span", {class: "TRANGER_CARD_TITLE"}, title_children]);
 
     /*  Live has no pager, so no "Showing x of N" footer: without this the

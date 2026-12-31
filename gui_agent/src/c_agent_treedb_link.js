@@ -161,8 +161,8 @@ const LATE_MAX = 64;
 
 /*  The comments of a request settled here: i18n KEYS, which the view's
  *  error toast translates.  */
-const NO_ANSWER_KEY = "the node did not answer";
-const CLOSED_KEY = "the connection dropped";
+export const TREEDB_LINK_I18N_KEYS = ["the node did not answer", "the connection dropped"];
+const [NO_ANSWER_KEY, CLOSED_KEY] = TREEDB_LINK_I18N_KEYS;
 
 /*  The request counter, ONE for the page and not one per adapter: every
  *  adapter subscribed to the link hears every answer of the session, and

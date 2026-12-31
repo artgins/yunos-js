@@ -516,7 +516,7 @@ function build_keybar(gobj)
         let btns = row.map(function(pair) {
             let label = pair[0];
             let seq = pair[1];
-            let name = pair[2] || pair[0];
+            const name = pair[2];
             if(seq === "__paste__") {
                 label = t("paste");
             }

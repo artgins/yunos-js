@@ -159,14 +159,11 @@ const SAVED_PURPOSE = "treedbsaved";
 /*  How many lines of changes the apply dialog lists before it counts.  */
 const APPLY_DIFF_LINES = 40;
 
-/*  What `kind` a difference is, as an i18n key. A kind this console does
- *  not know is shown as it came: a newer node may report one.  */
-const DIFF_KINDS = {
-    "changed":          "changed",
-    "only_in_stored":   "only in stored",
-    "only_in_c":        "only in c",
-    "version":          "version mismatch"
-};
+/*  What happened to an id of a schema that Apply would install.  */
+export const APPLY_CHANGE_I18N_KEYS = ["changed", "added", "removed"];
+
+/*  Why there is no tree, when the agent gave no text of its own.  */
+export const TREEDB_NOTICE_I18N_KEYS = ["discovery unanswered"];
 
 /*  How long a step of the apply sequence may take before the tab stops
  *  waiting. Generous: the agent answers each one when it is DONE, and
@@ -778,12 +775,33 @@ function diff_value(value)
 }
 
 /***************************************************************
+ *  What `kind` a difference is, as an i18n key; "" for a kind this
+ *  console does not know, which is shown as it came: a newer node
+ *  may report one.
+ ***************************************************************/
+function diff_kind_key(kind)
+{
+    switch(kind) {
+        case "changed":
+            return "changed";
+        case "only_in_stored":
+            return "only in stored";
+        case "only_in_c":
+            return "only in c";
+        case "version":
+            return "version mismatch";
+        default:
+            return "";
+    }
+}
+
+/***************************************************************
  *  One row of the report.
  ***************************************************************/
 function diff_row_element(row)
 {
     let kind = (row && row.kind) || "";
-    let key = DIFF_KINDS[kind];
+    const key = diff_kind_key(kind);
     /*  A kind this console does not know carries no key: i18next answers
      *  an unknown key with the key itself, which would read as a
      *  translation nobody wrote.  */
@@ -1080,6 +1098,52 @@ function stamp_default_treedb(gobj)
 }
 
 /***************************************************************
+ *  What the Apply button says: "apply schema" when it can be
+ *  pressed, else why it cannot.
+ *
+ *  The AGENT's own treedbs can be edited and saved from here, but not
+ *  APPLIED: applying is restarting the owning yuno, and the agent is
+ *  not one of the yunos it manages -- `kill-yuno` does nothing to it.
+ *  It is restarted on the node (`yuneta_agent --stop` / `--start`).
+ ***************************************************************/
+function apply_button_key(gobj, entries)
+{
+    let priv = gobj.priv;
+
+    if(!toolbar_ready(gobj)) {
+        /*  Save, Differences and Apply are ST_READY's events: the tree of
+         *  a re-discovery (or of an apply) stays on screen, and a click
+         *  there answered "Event NOT DEFINED in state". And they need the
+         *  session: a drop in ST_READY stays in ST_READY with the tree
+         *  up, and Apply's Confirm took the tree down and then failed.  */
+        return busy_key(gobj);
+    }
+    if(is_agent_yuno(gobj_read_str_attr(gobj, "yuno_id"))) {
+        return "apply needs a node restart";
+    }
+    if(priv.save_left > 0) {
+        /*  A save in flight changes what Apply would install, and the
+         *  apply routes every answer to its own sequence: confirmed
+         *  meanwhile, the save's answers were dropped and Save stayed
+         *  off for good.  */
+        return "apply waits for the save";
+    }
+    if(entries.some((e) => e.data && e.data.reverted)) {
+        /*  apply-schema goes to every owner and applies every treedb that
+         *  can: it would install the reverted one with the rest.  */
+        return "a reverted draft is still saved";
+    }
+    if(!entries.some((e) => e.data && e.data.can_apply)) {
+        /*  "imposed" only when EVERY treedb is: with one imposed and one
+         *  dynamic with nothing saved, the tooltip blamed the binary.  */
+        let imposed = entries.filter((e) => e.data && e.data.impose_c_schema);
+        return (imposed.length && imposed.length === entries.length)?
+            "schema imposed by the binary": "nothing saved to apply";
+    }
+    return "apply schema";
+}
+
+/***************************************************************
  *  The apply button: `is-warning` while this tab knows of a write
  *  that no restart has published yet.
  ***************************************************************/
@@ -1090,42 +1154,8 @@ function render_apply(gobj)
         return;
     }
     let entries = saved_entries(gobj);
-    let applicable = entries.some((e) => e.data && e.data.can_apply);
-    let imposed = entries.filter((e) => e.data && e.data.impose_c_schema);
-
-    /*
-     *  The AGENT's own treedbs can be edited and saved from here, but not
-     *  APPLIED: applying is restarting the owning yuno, and the agent is
-     *  not one of the yunos it manages -- `kill-yuno` does nothing to it.
-     *  It is restarted on the node (`yuneta_agent --stop` / `--start`).
-     */
-    let key = "apply schema";
     let ready = toolbar_ready(gobj);
-    if(!ready) {
-        /*  Save, Differences and Apply are ST_READY's events: the tree of
-         *  a re-discovery (or of an apply) stays on screen, and a click
-         *  there answered "Event NOT DEFINED in state". And they need the
-         *  session: a drop in ST_READY stays in ST_READY with the tree
-         *  up, and Apply's Confirm took the tree down and then failed.  */
-        key = busy_key(gobj);
-    } else if(is_agent_yuno(gobj_read_str_attr(gobj, "yuno_id"))) {
-        key = "apply needs a node restart";
-    } else if(priv.save_left > 0) {
-        /*  A save in flight changes what Apply would install, and the
-         *  apply routes every answer to its own sequence: confirmed
-         *  meanwhile, the save's answers were dropped and Save stayed
-         *  off for good.  */
-        key = "apply waits for the save";
-    } else if(entries.some((e) => e.data && e.data.reverted)) {
-        /*  apply-schema goes to every owner and applies every treedb that
-         *  can: it would install the reverted one with the rest.  */
-        key = "a reverted draft is still saved";
-    } else if(!applicable) {
-        /*  "imposed" only when EVERY treedb is: with one imposed and one
-         *  dynamic with nothing saved, the tooltip blamed the binary.  */
-        key = (imposed.length && imposed.length === entries.length)?
-            "schema imposed by the binary": "nothing saved to apply";
-    }
+    const key = apply_button_key(gobj, entries);
     let off = key !== "apply schema";
     priv.$apply.disabled = off;
     priv.$apply.title = t(key);
@@ -1136,12 +1166,8 @@ function render_apply(gobj)
     priv.$pending.classList.toggle("is-hidden", !priv.dirty);
     if(priv.$save) {
         let no_owner = !priv.owners || priv.owners.length === 0;
-        let save_key = "save schema";
-        if(no_owner) {
-            save_key = "no schema owner in this yuno";
-        } else if(!ready) {
-            save_key = busy_key(gobj);
-        }
+        const save_key = no_owner? "no schema owner in this yuno":
+            (ready? "save schema": busy_key(gobj));
         priv.$save.disabled = !ready || priv.save_left > 0 || no_owner;
         priv.$save.title = t(save_key);
         priv.$save.setAttribute("aria-label", t(save_key));
@@ -1150,7 +1176,8 @@ function render_apply(gobj)
         priv.$save.classList.toggle("is-warning", priv.dirty);
     }
     if(priv.$imposed) {
-        priv.$imposed.classList.toggle("is-hidden", imposed.length === 0);
+        const some_imposed = entries.some((e) => e.data && e.data.impose_c_schema);
+        priv.$imposed.classList.toggle("is-hidden", !some_imposed);
     }
 }
 
@@ -1626,21 +1653,22 @@ function apply_changes_lines(gobj)
         let diff = data.diff || {};
         let rows = [];
         for(let [id, v] of Object.entries(diff.changed || {})) {
-            rows.push(["changed", id, `${show(v.from)} \u2192 ${show(v.to)}`]);
+            rows.push({kind: "changed", id: id, text: `${show(v.from)} \u2192 ${show(v.to)}`});
         }
         for(let [id, v] of Object.entries(diff.added || {})) {
-            rows.push(["added", id, show(v)]);
+            rows.push({kind: "added", id: id, text: show(v)});
         }
         for(let [id, v] of Object.entries(diff.removed || {})) {
-            rows.push(["removed", id, show(v)]);
+            rows.push({kind: "removed", id: id, text: show(v)});
         }
-        for(let [kind, id, text] of rows) {
+        for(let {kind, id, text} of rows) {
             count++;
             if(count > APPLY_DIFF_LINES) {
                 continue;
             }
             lines.push(["li", {class: "TREEDB_APPLY_CHANGE"}, [
-                ["span", {class: "TREEDB_APPLY_CHANGE_KIND tag mr-2", i18n: kind}, t(kind)],
+                ["span", {class: "TREEDB_APPLY_CHANGE_KIND tag mr-2", i18n: /* i18n: APPLY_CHANGE_I18N_KEYS */ kind},
+                    t(/* i18n: APPLY_CHANGE_I18N_KEYS */ kind)],
                 ["code", {}, flat_id_label(id)],
                 ["span", {class: "ml-2"}, text]
             ]]);
@@ -1665,10 +1693,8 @@ function render_diff_button(gobj)
     let none = !priv.owners || priv.owners.length === 0;
     let busy = priv.diff_left > 0;
     let ready = toolbar_ready(gobj);
-    let key = none? "no schema owner in this yuno": (busy? "comparing": "schema differences");
-    if(!ready && !none && !busy) {
-        key = busy_key(gobj);
-    }
+    const key = none? "no schema owner in this yuno":
+        (busy? "comparing": (ready? "schema differences": busy_key(gobj)));
 
     priv.$diff.disabled = none || busy || !ready;
     priv.$diff.title = t(key);
@@ -1848,7 +1874,7 @@ function render_state(gobj)
     }
     if(priv.notice_key && gobj_current_state(gobj) === "ST_EMPTY") {
         priv.$notice.setAttribute("i18n", priv.notice_key);
-        priv.$notice.textContent = t(priv.notice_key);
+        priv.$notice.textContent = t(/* i18n: TREEDB_NOTICE_I18N_KEYS */ priv.notice_key);
         return;
     }
     let state = gobj_current_state(gobj);
@@ -2480,12 +2506,13 @@ function apply_check_notice(gobj)
         return ["span", {class: "TREEDB_APPLY_CHECK_NONE"}, ""];
     }
 
+    /*  The codes are those of the schema editor: gobj-ui asks for them  */
     let $lines = (check.first || []).map((finding) => {
         let where = finding.col
             ? `${finding.topic}.${finding.col}`
             : (finding.topic || "");
         return ["li", {class: "TREEDB_APPLY_CHECK_LINE"}, [
-            ["span", {i18n: finding.code}, t(finding.code)],
+            ["span", {i18n: /* i18n: data */ finding.code}, t(/* i18n: data */ finding.code)],
             ["code", {class: "ml-2"}, `${where}`]
         ]];
     });

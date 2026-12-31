@@ -323,18 +323,18 @@ function paint_i18n(root)
     root.querySelectorAll("[data-i18n]").forEach(function(el) {
         let key = el.dataset.i18n;
         let def = el.dataset.default || el.textContent;
-        el.textContent = t(key, {defaultValue: def});
+        el.textContent = t(/* i18n: data */ key, {defaultValue: def});
     });
     /*  The attributes too. This screen has its own language switch and
      *  its own repaint -- `refresh_language()` of the library is not in
      *  play here -- so a `title` or an `aria-label` written once at
      *  render stayed in the language it was born in.  */
     root.querySelectorAll("[data-i18n-title]").forEach(function(el) {
-        el.setAttribute("title", t(el.dataset.i18nTitle,
+        el.setAttribute("title", t(/* i18n: data */ el.dataset.i18nTitle,
             {defaultValue: el.getAttribute("title") || ""}));
     });
     root.querySelectorAll("[data-i18n-aria-label]").forEach(function(el) {
-        el.setAttribute("aria-label", t(el.dataset.i18nAriaLabel,
+        el.setAttribute("aria-label", t(/* i18n: data */ el.dataset.i18nAriaLabel,
             {defaultValue: el.getAttribute("aria-label") || ""}));
     });
     let footer = root.querySelector("[data-role=footer-line]");

@@ -6,8 +6,13 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
-## Unreleased
+## gui_agent 1.9.6, gui_treedb 1.7.0: gobj-ui ^7.45.0, gobj-js ^7.45.0 (2026-12-31)
 
+- **The new version of the libraries.** The schema editor of gui_agent writes the
+  mark of a history (`history: true`), the topic whose old files `keep_periods` can
+  delete. Escape closes every window that is on top. The title of a dialog is whole
+  on a phone. A table keeps the focus of the keyboard when it gets new data. The
+  developer window has the traces of the app.
 - **gui_agent: `exit` in a Terminal tab closes the tab with no error.** The view
   of the tab was destroyed inside its own action, and gobj-js said so with an
   ERROR in the log. Now the service of the configuration takes the node out of
@@ -28,8 +33,12 @@ the JS yunos — the most active-changing layer — evolve on their own line.
 - **The texts that no code uses are out of the locales**: 47 keys of gui_agent
   and 32 of gui_treedb, in the two languages. Each one was searched in the app,
   in gobj-ui, in gobj-js and in the C sources. Nothing changes on the screen.
-  The list `UNSEEN` of `i18n_keys_seen.test.js` holds 69 and 35 keys now. The
-  app uses them, but `validate-locales` cannot follow them.
+- **`validate-locales` sees every text of the two apps.** Before, 69 keys of
+  gui_agent and 35 of gui_treedb went to the screen through a function of the app,
+  and nobody saw a deleted one. Now each `package.json` names these functions
+  (`key_functions`), and the modules publish the other keys. The list `UNSEEN`
+  of `i18n_keys_seen.test.js` holds only names that data brings (13 and 10), and
+  the list of `i18n_key_reads.test.js` is empty.
 
 ## gui_agent 1.9.5, gui_treedb 1.6.9: gobj-ui ^7.44.0 (2026-12-29)
 
