@@ -6,6 +6,12 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_agent 1.9.7, gui_treedb 1.7.1: gobj-ui ^7.45.1 (2026-12-31)
+
+- **A logout with a window open leaves no error in the log.** The shell stops the
+  view and everything that the view left open before it destroys them. No change of
+  code in the two apps.
+
 ## gui_agent 1.9.6, gui_treedb 1.7.0: gobj-ui ^7.45.0, gobj-js ^7.45.0 (2026-12-31)
 
 - **The new version of the libraries.** The schema editor of gui_agent writes the
