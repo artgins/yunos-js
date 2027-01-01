@@ -6,7 +6,7 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
-## Unreleased: gui_doccenter 1.0.0, a new application
+## gui_doccenter 1.0.0: a new application (2027-01-02)
 
 - **`gui_doccenter`, the page to read private documents.** It is the SPA of the yuno
   [`doccenter`](https://doc.yuneta.io/doccenter) (SDK 7.48.0). It has a home with the last
