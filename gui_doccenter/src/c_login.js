@@ -191,7 +191,7 @@ function mt_create(gobj)
  ***************************************************************/
 function mt_start(gobj)
 {
-    gobj_change_state(gobj, "ST_WAIT_TOKEN");
+    gobj_change_state(gobj, "ST_RESTORING");
     try_restore_session(gobj);
 }
 
@@ -234,6 +234,16 @@ function login_username(gobj)
 function login_is_logged_in(gobj)
 {
     return !!(gobj && gobj_current_state(gobj) === "ST_LOGIN");
+}
+
+/***************************************************************
+ *  True while this tab has the session of the cookies of the browser,
+ *  or is asking for it (the restore on load): what a logout in another
+ *  tab ends here. A login in flight is a new session.
+ ***************************************************************/
+function login_holds_session(gobj)
+{
+    return ["ST_LOGIN", "ST_RESTORING"].includes(gobj_current_state(gobj));
 }
 
 
@@ -927,15 +937,17 @@ function ac_logout_done(gobj, event, kw, src)
 }
 
 /***************************************************************
- *  Another tab of this browser ended the session, and its cookies are
- *  gone: nothing is asked to the BFF. A logout sent from here could
- *  arrive after the next login of that tab, and end it.
+ *  Another tab of this browser ended the session: nothing is asked to
+ *  the BFF. A logout sent from here could arrive after the next login
+ *  of that tab, and end it. The answer of a refresh or of a restore in
+ *  flight is dropped: it is of the session that ended.
  ***************************************************************/
 function ac_session_ended_elsewhere(gobj, event, kw, src)
 {
     const priv = gobj.priv;
     clear_timeout(priv.gobj_timer);
     priv.generation++;
+    priv.held_logout = false;
     gobj_write_attr(gobj, "username", "");
     return 0;
 }
@@ -1090,8 +1102,11 @@ function create_gclass(gclass_name)
      *  is told out loud), a login waits for the logout, and only the
      *  EV_LOGOUT_DONE of this logout ends it.
      *
-     *  ST_WAIT_TOKEN is the login (or the restore on load) in flight: a
-     *  logout waits for it, and goes out when it settles.
+     *  ST_RESTORING is the restore on load in flight, and ST_WAIT_TOKEN
+     *  the login: a logout waits for it, and goes out when it settles.
+     *  They are two states because the session of a restore is the one
+     *  of the other tabs, which can end it (EV_SESSION_ENDED_ELSEWHERE),
+     *  and the one of a login is new.
      *
      *  ST_LOGIN takes a login too: the app shows the login form with a
      *  session alive while the first open of its link fails, and a login
@@ -1101,6 +1116,17 @@ function create_gclass(gclass_name)
         ["ST_LOGOUT", [
             ["EV_DO_LOGIN",        ac_do_login,        "ST_WAIT_TOKEN"],
             ["EV_DO_LOGOUT",       ac_clear_session,   null],
+            ["EV_LOGOUT_DONE",     ac_logout_done,     null],
+            ["EV_LOGIN_ACCEPTED",  ac_login_accepted,  null],
+            ["EV_LOGIN_DENIED",    ac_login_denied,    null],
+            ["EV_LOGIN_REFRESHED", ac_login_refreshed, null],
+            ["EV_REFRESH_FAILED",  ac_refresh_failed,  null],
+            ["EV_RESTORE_FAILED",  ac_restore_failed,  null]
+        ]],
+        ["ST_RESTORING", [
+            ["EV_DO_LOGIN",        ac_do_login,        "ST_WAIT_TOKEN"],
+            ["EV_DO_LOGOUT",       ac_hold_logout,     null],
+            ["EV_SESSION_ENDED_ELSEWHERE", ac_session_ended_elsewhere, "ST_LOGOUT"],
             ["EV_LOGOUT_DONE",     ac_logout_done,     null],
             ["EV_LOGIN_ACCEPTED",  ac_login_accepted,  null],
             ["EV_LOGIN_DENIED",    ac_login_denied,    null],
@@ -1194,4 +1220,5 @@ export {
     register_c_login,
     login_username,
     login_is_logged_in,
+    login_holds_session,
 };

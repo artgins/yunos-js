@@ -22,11 +22,11 @@
  *      ends the session.
  *
  *      What was read goes with the session: the shell, what the link knew
- *      and the log of the developer window. A logout that the user asked
- *      for ends also in the other tabs of this browser (CHANNEL), and
- *      takes the path of the document out of the address bar; when the
- *      session ends by itself the address stays, for the same user to go
- *      on after the next login.
+ *      and the log of the developer window. A session that the user ended,
+ *      with a logout or with a login over it, ends also in the other tabs
+ *      of this browser (CHANNEL). A logout takes the path of the document
+ *      out of the address bar; when the session ends by itself the address
+ *      stays, for the same user to go on after the next login.
  *
  *      The flow is the one of gui_agent, where each of its cases was met.
  *
@@ -71,7 +71,7 @@ import {
 import {switch_locale, current_locale} from "./locales/locales.js";
 import {current_theme, apply_theme, toggle_theme} from "./theme.js";
 import {mount_login} from "./login.js";
-import {AUTH_ERROR_I18N_KEYS, login_is_logged_in} from "./c_login.js";
+import {AUTH_ERROR_I18N_KEYS, login_is_logged_in, login_holds_session} from "./c_login.js";
 import pkg from "../package.json";
 
 
@@ -155,8 +155,8 @@ function mt_create(gobj)
     }
 
     priv.channel = new BroadcastChannel(CHANNEL);
-    priv.channel.onmessage = () => {
-        gobj_send_event(gobj, "EV_LOGOUT_IN_ANOTHER_TAB", {}, gobj);
+    priv.channel.onmessage = (message) => {
+        gobj_send_event(gobj, "EV_LOGOUT_IN_ANOTHER_TAB", message.data, gobj);
     };
 }
 
@@ -332,6 +332,28 @@ function denial_message(denial)
         return t(/* i18n: AUTH_ERROR_I18N_KEYS */ code);
     }
     return t("auth_unknown_error");
+}
+
+/***************************************************************
+ *  {ended_on_server, cookies_cleared, error_code} of a logout that the
+ *  server did not end, as a function that says it: nobody takes a shared
+ *  browser for logged out. The session may be open only at the identity
+ *  server (the BFF cleared the cookies), or a reload of the page may open
+ *  it again. Null when the server ended it.
+ ***************************************************************/
+function logout_warning(logout)
+{
+    if(logout.ended_on_server) {
+        return null;
+    }
+    const cause = {error_code: logout.error_code};
+    const cookies_cleared = logout.cookies_cleared;
+    return () => {
+        const what_is_left = cookies_cleared ?
+            t("logout not ended at the identity server") :
+            t("logout not ended on the server");
+        return `${what_is_left} (${denial_message(cause)})`;
+    };
 }
 
 
@@ -540,10 +562,9 @@ function ac_logout(gobj, event, kw, src)
 /***************************************************************
  *  {ended_on_server, cookies_cleared, login_follows, error_code, error}
  *
- *  A logout that the server did not end says so, with the cause, so that
- *  nobody takes a shared browser for logged out: the session may be open
- *  only at the identity server (the BFF cleared the cookies), or a reload
- *  of the page may open it again.
+ *  The other tabs are told when the user ended the session: with "Sign
+ *  out", or with a login over it, whose cookies take the place of its
+ *  own. Not when it ended by itself: each tab finds it out.
  *  The form is given back, unless the login that waited for this logout
  *  goes out next: that one answers it.
  ***************************************************************/
@@ -552,45 +573,50 @@ function ac_logout_done(gobj, event, kw, src)
     const priv = gobj.priv;
     gobj_write_str_attr(gobj, "username", "");
     close_session(gobj);
+    if(priv.user_left || kw.login_follows) {
+        priv.channel.postMessage({
+            ended_on_server: kw.ended_on_server,
+            cookies_cleared: kw.cookies_cleared,
+            error_code:      kw.error_code
+        });
+    }
     if(priv.user_left) {
         priv.user_left = false;
         forget_address(gobj);
-        priv.channel.postMessage("logout");
     }
     if(!kw.login_follows) {
         priv.login_ui.set_busy(false);
     }
-    if(kw.ended_on_server === false) {
-        const cause = {error_code: kw.error_code || ""};
-        const cookies_cleared = !!kw.cookies_cleared;
-        priv.login_ui.set_error(() => {
-            const what_is_left = cookies_cleared ?
-                t("logout not ended at the identity server") :
-                t("logout not ended on the server");
-            return `${what_is_left} (${denial_message(cause)})`;
-        });
+    const warning = logout_warning(kw);
+    if(warning) {
+        priv.login_ui.set_error(warning);
     }
     return 0;
 }
 
 /***************************************************************
- *  The user logged out in another tab: the session was the same one.
- *  With no session here there is nothing to end, and a login in flight
- *  is a new one.
+ *  {ended_on_server, cookies_cleared, error_code}
+ *
+ *  The user ended the session in another tab: it was the same one here,
+ *  also while this tab was still asking for it. With no session here
+ *  there is nothing to end but the path of the last document, and a
+ *  login in flight is a new session.
  ***************************************************************/
 function ac_logout_in_another_tab(gobj, event, kw, src)
 {
     const priv = gobj.priv;
-    if(!session_is_alive()) {
+    const login = gobj_find_service("login", true);
+    if(!login_holds_session(login)) {
+        forget_address(gobj);
         return 0;
     }
-    gobj_send_event(gobj_find_service("login", true), "EV_SESSION_ENDED_ELSEWHERE", {}, gobj);
+    gobj_send_event(login, "EV_SESSION_ENDED_ELSEWHERE", {}, gobj);
     priv.nak_recovering = false;
     gobj_write_str_attr(gobj, "username", "");
     close_session(gobj);
     forget_address(gobj);
     priv.login_ui.set_busy(false);
-    priv.login_ui.set_error(() => t("logged out in another tab"));
+    priv.login_ui.set_error(logout_warning(kw) || (() => t("logged out in another tab")));
     return 0;
 }
 

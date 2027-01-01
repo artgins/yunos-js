@@ -1714,7 +1714,7 @@ describe("C_LOGIN: a logout asked for while the restore on load is in flight", (
         const restore = later_answer();
         answers.refresh = restore.answer;
         gobj_start(login);
-        expect(gobj_current_state(login)).toBe("ST_WAIT_TOKEN");
+        expect(gobj_current_state(login)).toBe("ST_RESTORING");
         return restore;
     }
 
