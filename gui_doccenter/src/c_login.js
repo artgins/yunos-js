@@ -926,6 +926,20 @@ function ac_logout_done(gobj, event, kw, src)
     return 0;
 }
 
+/***************************************************************
+ *  Another tab of this browser ended the session, and its cookies are
+ *  gone: nothing is asked to the BFF. A logout sent from here could
+ *  arrive after the next login of that tab, and end it.
+ ***************************************************************/
+function ac_session_ended_elsewhere(gobj, event, kw, src)
+{
+    const priv = gobj.priv;
+    clear_timeout(priv.gobj_timer);
+    priv.generation++;
+    gobj_write_attr(gobj, "username", "");
+    return 0;
+}
+
 function ac_clear_session(gobj, event, kw, src)
 {
     gobj_write_attr(gobj, "username", "");
@@ -1108,6 +1122,7 @@ function create_gclass(gclass_name)
             ["EV_DO_LOGIN",        ac_replace_session, "ST_LOGGING_OUT"],
             ["EV_DO_LOGOUT",       ac_do_logout,       "ST_LOGGING_OUT"],
             ["EV_DO_REFRESH",      ac_do_refresh,      null],
+            ["EV_SESSION_ENDED_ELSEWHERE", ac_session_ended_elsewhere, "ST_LOGOUT"],
             ["EV_LOGIN_ACCEPTED",  ac_login_accepted,  null],
             ["EV_LOGIN_DENIED",    ac_login_denied,    null],
             ["EV_LOGIN_REFRESHED", ac_login_refreshed, null],
@@ -1136,6 +1151,7 @@ function create_gclass(gclass_name)
         ["EV_DO_LOGIN",        0],
         ["EV_DO_LOGOUT",       0],
         ["EV_DO_REFRESH",      0],
+        ["EV_SESSION_ENDED_ELSEWHERE", 0],
         ["EV_TIMEOUT",         0],
         ["EV_LOGIN_ACCEPTED",  out],
         ["EV_LOGIN_REFRESHED", out],

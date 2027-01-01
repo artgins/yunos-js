@@ -21,6 +21,13 @@
  *      refresh is tried, with the shell on the screen; a second refusal
  *      ends the session.
  *
+ *      What was read goes with the session: the shell, what the link knew
+ *      and the log of the developer window. A logout that the user asked
+ *      for ends also in the other tabs of this browser (CHANNEL), and
+ *      takes the path of the document out of the address bar; when the
+ *      session ends by itself the address stays, for the same user to go
+ *      on after the next login.
+ *
  *      The flow is the one of gui_agent, where each of its cases was met.
  *
  *          Copyright (c) 2026-2027, ArtGins.
@@ -58,6 +65,7 @@ import {
     setup_dev,
     apply_dev_traces,
     dev_window_was_open,
+    clear_developer_log,
 } from "@yuneta/gobj-ui/src/yui_dev.js";
 
 import {switch_locale, current_locale} from "./locales/locales.js";
@@ -77,6 +85,9 @@ const SHELL_EVENTS = [
     "EV_TOGGLE_THEME", "EV_TOGGLE_LANGUAGE", "EV_LOGOUT",
     "EV_OPEN_DEVTOOLS", "EV_OPEN_SITEMAP", "EV_OPEN_ABOUT"
 ];
+
+/*  Where the tabs of this browser tell each other that the user logged out  */
+const CHANNEL = "doccenter-session";
 
 const LINK_EVENTS = ["EV_ON_OPEN", "EV_ON_CLOSE", "EV_ON_OPEN_ERROR", "EV_ON_ID_NAK"];
 
@@ -98,6 +109,8 @@ let PRIVATE_DATA = {
     link:           null,
     about_modal:    null,
     nak_recovering: false,  /*  a NAK is being recovered via silent refresh  */
+    user_left:      false,  /*  the logout in flight is the one of the account menu  */
+    channel:        null,   /*  BroadcastChannel  */
 };
 
 let __gclass__ = null;
@@ -140,6 +153,11 @@ function mt_create(gobj)
     for(const event of LINK_EVENTS) {
         gobj_subscribe_event(priv.link, event, {}, gobj);
     }
+
+    priv.channel = new BroadcastChannel(CHANNEL);
+    priv.channel.onmessage = () => {
+        gobj_send_event(gobj, "EV_LOGOUT_IN_ANOTHER_TAB", {}, gobj);
+    };
 }
 
 /***************************************************************
@@ -164,6 +182,7 @@ function mt_stop(gobj)
  ***************************************************************/
 function mt_destroy(gobj)
 {
+    gobj.priv.channel.close();
 }
 
 
@@ -277,7 +296,8 @@ function update_theme_icon(gobj)
 }
 
 /***************************************************************
- *  The session ended: what was on the screen goes, and the link.
+ *  The session ended: what was on the screen goes, the link, and what
+ *  a trace of the developer window kept.
  ***************************************************************/
 function close_session(gobj)
 {
@@ -286,7 +306,18 @@ function close_session(gobj)
     if(gobj_is_running(link)) {
         gobj_stop(link);
     }
+    clear_developer_log();
     show_login_screen(gobj);
+}
+
+/***************************************************************
+ *  The address bar goes to the first page: it has the path of the last
+ *  document. With no shell nobody hears it.
+ ***************************************************************/
+function forget_address(gobj)
+{
+    const {default_route} = gobj_read_attr(gobj, "config").shell.stages.main;
+    window.history.replaceState(null, "", `#${default_route}`);
 }
 
 /***************************************************************
@@ -320,6 +351,7 @@ function denial_message(denial)
 function ac_login_accepted(gobj, event, kw, src)
 {
     const {link} = gobj.priv;
+    gobj.priv.user_left = false;
     if(kw.username) {
         gobj_write_str_attr(gobj, "username", kw.username);
     }
@@ -500,6 +532,7 @@ function ac_login_refreshed(gobj, event, kw, src)
  ***************************************************************/
 function ac_logout(gobj, event, kw, src)
 {
+    gobj.priv.user_left = true;
     gobj_send_event(gobj_find_service("login", true), "EV_DO_LOGOUT", {}, gobj);
     return 0;
 }
@@ -519,6 +552,11 @@ function ac_logout_done(gobj, event, kw, src)
     const priv = gobj.priv;
     gobj_write_str_attr(gobj, "username", "");
     close_session(gobj);
+    if(priv.user_left) {
+        priv.user_left = false;
+        forget_address(gobj);
+        priv.channel.postMessage("logout");
+    }
     if(!kw.login_follows) {
         priv.login_ui.set_busy(false);
     }
@@ -532,6 +570,27 @@ function ac_logout_done(gobj, event, kw, src)
             return `${what_is_left} (${denial_message(cause)})`;
         });
     }
+    return 0;
+}
+
+/***************************************************************
+ *  The user logged out in another tab: the session was the same one.
+ *  With no session here there is nothing to end, and a login in flight
+ *  is a new one.
+ ***************************************************************/
+function ac_logout_in_another_tab(gobj, event, kw, src)
+{
+    const priv = gobj.priv;
+    if(!session_is_alive()) {
+        return 0;
+    }
+    gobj_send_event(gobj_find_service("login", true), "EV_SESSION_ENDED_ELSEWHERE", {}, gobj);
+    priv.nak_recovering = false;
+    gobj_write_str_attr(gobj, "username", "");
+    close_session(gobj);
+    forget_address(gobj);
+    priv.login_ui.set_busy(false);
+    priv.login_ui.set_error(() => t("logged out in another tab"));
     return 0;
 }
 
@@ -662,6 +721,7 @@ function create_gclass(gclass_name)
             ["EV_ON_OPEN_ERROR",    ac_on_open_error,   null],
             ["EV_ON_ID_NAK",        ac_on_id_nak,       null],
             ["EV_SESSION_REFUSED",  ac_session_refused, null],
+            ["EV_LOGOUT_IN_ANOTHER_TAB", ac_logout_in_another_tab, null],
             /*  shell  */
             ["EV_LOGOUT",           ac_logout,          null],
             ["EV_TOGGLE_THEME",     ac_toggle_theme,    null],
@@ -687,6 +747,7 @@ function create_gclass(gclass_name)
         ["EV_ON_OPEN_ERROR",    0],
         ["EV_ON_ID_NAK",        0],
         ["EV_SESSION_REFUSED",  0],     /*  posted by ac_on_id_nak()  */
+        ["EV_LOGOUT_IN_ANOTHER_TAB", 0],    /*  from the channel of the tabs  */
         ["EV_LOGOUT",           0],
         ["EV_TOGGLE_THEME",     0],
         ["EV_TOGGLE_LANGUAGE",  0],

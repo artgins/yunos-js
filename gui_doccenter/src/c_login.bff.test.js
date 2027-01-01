@@ -13,6 +13,9 @@
  *        - the refresh of a live session (/auth/refresh):
  *          EV_REFRESH_FAILED, which keeps the session and retries.
  *
+ *      And a session that another tab of the browser ended ends here with
+ *      no call at all.
+ *
  *      The BFF is a fetch() that never answers: only its AbortSignal can
  *      end it, as a browser does.
  *
@@ -155,5 +158,31 @@ describe("C_LOGIN: a BFF that never answers", () => {
         expect(asked).toEqual(["login", "refresh"]);
         expect(heard.map((h) => h.event)).toEqual(["EV_REFRESH_FAILED"]);
         expect(gobj_current_state(login)).toBe("ST_LOGIN");
+    });
+});
+
+describe("C_LOGIN: the session ended in another tab", () => {
+    test("nothing is asked to the BFF, then or later, and a login starts a new one", async () => {
+        answers = {login: {success: true, username: "u", expires_in: 300}};
+        if(gobj_current_state(login) !== "ST_LOGOUT") {
+            answers.logout = {success: true};
+            gobj_send_event(login, "EV_DO_LOGOUT", {}, login);
+            await pass_time(10);
+        }
+        gobj_send_event(login, "EV_DO_LOGIN", {username: "u", password: "p"}, login);
+        await pass_time(10);
+        expect(gobj_current_state(login)).toBe("ST_LOGIN");
+        heard.length = 0;
+        asked.length = 0;
+
+        gobj_send_event(login, "EV_SESSION_ENDED_ELSEWHERE", {}, login);
+        expect(gobj_current_state(login)).toBe("ST_LOGOUT");
+        await pass_time(3600 * 1000);
+        expect(asked).toEqual([]);          /*  no logout, and no refresh left armed  */
+        expect(heard).toEqual([]);
+
+        gobj_send_event(login, "EV_DO_LOGIN", {username: "u", password: "p"}, login);
+        await pass_time(10);
+        expect(heard.map((h) => h.event)).toEqual(["EV_LOGIN_ACCEPTED"]);
     });
 });

@@ -243,6 +243,17 @@ describe("the documents of a source", () => {
         gobj_send_event(link, "EV_LOAD_SOURCE", {source: "team"}, yuno);
         expect(asked()).toEqual(["list-documents team"]);
     });
+
+    test("a list that is refused takes the one that was known, and no other", () => {
+        session("team", "manual");
+        for(const source of ["team", "manual"]) {
+            gobj_send_event(link, "EV_LOAD_SOURCE", {source: source}, yuno);
+            answer("list-documents", {source: source}, documents(source, ["a.md"]));
+        }
+        gobj_send_event(link, "EV_LOAD_SOURCE", {source: "team"}, yuno);
+        answer("list-documents", {source: "team"}, null, "Source not found");
+        expect(Object.keys(gobj_read_attr(link, "lists"))).toEqual(["manual"]);
+    });
 });
 
 describe("one document", () => {

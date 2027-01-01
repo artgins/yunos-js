@@ -348,6 +348,18 @@ function documents_answered(gobj, source, data)
 }
 
 
+/***************************************************************
+ *  The documents of a source did not arrive: the list that was known
+ *  goes, because this user may have lost the permission to read it.
+ ***************************************************************/
+function documents_refused(gobj, source, error)
+{
+    const {[source]: gone, ...lists} = gobj_read_attr(gobj, "lists");
+    gobj_write_attr(gobj, "lists", lists);
+    gobj_publish_event(gobj, "EV_DOCUMENTS", {source: source, error: error});
+}
+
+
 
 
                     /***************************
@@ -427,7 +439,7 @@ function ac_mt_command_answer(gobj, event, kw, src)
             if(!failed) {
                 documents_answered(gobj, params.source, kw.data);
             } else {
-                gobj_publish_event(gobj, "EV_DOCUMENTS", {source: params.source, error: error});
+                documents_refused(gobj, params.source, error);
             }
             break;
 

@@ -13,7 +13,7 @@
  *          All Rights Reserved.
  ***********************************************************************/
 import {describe, test, expect, beforeAll, beforeEach, afterEach, vi} from "vitest";
-import {gobj_current_state, gobj_publish_event} from "@yuneta/gobj-js";
+import {gobj_current_state, gobj_publish_event, gobj_write_attr} from "@yuneta/gobj-js";
 import {en} from "./locales/en.js";
 import {es} from "./locales/es.js";
 import {
@@ -56,7 +56,11 @@ const DOCUMENTS = [
     {path: "states/deploy.md",  title: "Deploy",    changed_at: 7, size: 12},
     {path: "notes.txt",         title: "",          changed_at: 8, size: 13},
 ];
-const SKIPPED = [{path: "big.md", cause: "too-big"}, {path: "x.bin", cause: "one of a newer yuno"}];
+const SKIPPED = [
+    {path: "big.md", cause: "too-big"}, {path: "b?d.md", cause: "bad-name"}, {path: "no.md", cause: "not-readable"},
+    {path: "x.bin", cause: "one of a newer yuno"}
+];
+const SKIPPED_KEYS = ["skipped too big", "skipped bad name", "skipped not readable", "skipped"];
 
 beforeAll(() => start_world(register_c_doc_reader));
 beforeEach(async () => {
@@ -190,6 +194,19 @@ describe("what a route shows", () => {
         gobj_publish_event(world.link, "EV_DOCUMENTS", {source: "team", error: "x"});
         expect(texts(".READER_NOTICE")).toEqual([en.translation["the documents could not be read"]]);
     });
+
+    test("documents that are refused now leave the screen, the list and the one that is read", () => {
+        reader_at("/documents/team/states/dev.md");
+        document_is("states/dev.md", "# Dev");
+        expect(texts(".READER_TEXT h1")).toEqual(["Dev"]);
+        world.asked = [];
+        gobj_write_attr(world.link, "lists", {});       /*  as the link leaves it  */
+        gobj_publish_event(world.link, "EV_DOCUMENTS", {source: "team", error: "x"});
+        expect(texts(".READER_NOTICE")).toEqual([en.translation["the documents could not be read"]]);
+        expect(texts(".READER_TEXT h1, .TREE_DOCUMENT, .SKIPPED_PATH")).toEqual([]);
+        expect(view_of_phone()).toBe("document");
+        expect(world.asked).toEqual([]);                /*  and it does not ask again by itself  */
+    });
 });
 
 describe("the source changed while it is read", () => {
@@ -250,10 +267,10 @@ describe("the tree", () => {
 
     test("the files that are not served, with their cause in the language of the page", async () => {
         reader_at("/documents/team");
-        expect(texts(".SKIPPED_PATH")).toEqual(["big.md", "x.bin"]);
-        expect(texts(".SKIPPED_CAUSE")).toEqual([en.translation["skipped too big"], en.translation["skipped"]]);
+        expect(texts(".SKIPPED_PATH")).toEqual(SKIPPED.map((file) => file.path));
+        expect(texts(".SKIPPED_CAUSE")).toEqual(SKIPPED_KEYS.map((key) => en.translation[key]));
         await language_is("es");
-        expect(texts(".SKIPPED_CAUSE")).toEqual([es.translation["skipped too big"], es.translation["skipped"]]);
+        expect(texts(".SKIPPED_CAUSE")).toEqual(SKIPPED_KEYS.map((key) => es.translation[key]));
     });
 });
 

@@ -116,6 +116,8 @@ describe("the links", () => {
         expect($a.getAttribute("target")).toBe("_blank");
         expect($a.getAttribute("rel")).toBe("noopener noreferrer");
         expect($a.getAttribute("title")).toBe("https://yuneta.io");
+        expect(dom_of(`[x](https://b.example "https://a.example")`).$("a.MD_LINK_OUT").getAttribute("title"))
+            .toBe("https://b.example");     /*  not the one that the document says  */
         expect(dom_of("see https://yuneta.io/x now").$("a.MD_LINK_OUT").getAttribute("href"))
             .toBe("https://yuneta.io/x");
     });

@@ -14,8 +14,9 @@ the JS yunos — the most active-changing layer — evolve on their own line.
   with its index. Each user sees only the sources that their role names. A document that changes
   in its repository changes on the screen, in the place where it was read.
 - It works on a phone, in the two themes, in English and in Spanish.
-- No document and no title stays in the browser after the logout, and no token goes through
-  JavaScript. See [The page for the browser](https://doc.yuneta.io/doccenter#doccenter-page).
+- No document and no title stays in the browser after the logout, in any of its tabs, and no token
+  goes through JavaScript. The developer window forgets what its traces kept
+  (`clear_developer_log()` of gobj-ui 7.45.3). See [The page for the browser](https://doc.yuneta.io/doccenter#doccenter-page).
 
 ## gui_agent 1.9.7, gui_treedb 1.7.1: gobj-ui ^7.45.1 (2026-12-31)
 

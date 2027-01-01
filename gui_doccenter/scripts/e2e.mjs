@@ -678,12 +678,50 @@ async function the_end(page)
 {
     const kept = await page.evaluate(() => JSON.stringify([{...localStorage}, {...sessionStorage}]));
     check("the browser keeps no title and no text", !/Request|State of|Line \d/.test(kept), kept);
+
+    /*  The same session in two tabs, with the traffic of the developer
+     *  window on: every document that is read is in its log  */
+    await open_developer(page);
+    await page.locator("[data-trace='traffic']").click();
+    const other = await page.context().newPage();
+    other.setDefaultTimeout(8000);
+    for(const tab of [page, other]) {
+        await tab.goto(`${ORIGIN}/#/documents/team/states/deploy.md`);
+        await shown(tab, "State of deploy");
+    }
+    check("the traffic trace keeps what is read", await developer_log_has(page, "State of deploy") &&
+        await developer_log_has(other, "State of deploy"));
+
     await page.locator(".yui-avatar").click();
     await page.locator("text=Cerrar sesión").click();
     await page.waitForSelector(".ydoc-login");
     check("the logout leaves no document on the page",
         await page.locator(".READER_PAGE, .HOME_PAGE").count() === 0);
+    check("nor its path in the address bar", await hash_of(page) === "#/home", await hash_of(page));
+    check("nor its text in the log of the developer window", !await developer_log_has(page, "State of deploy"));
+    await other.waitForSelector(".ydoc-login");
+    check("and it is a logout in the other tab too, which says it",
+        await other.locator(".READER_PAGE").count() === 0 && await hash_of(other) === "#/home" &&
+        !await developer_log_has(other, "State of deploy") &&
+        /otra pestaña/.test(await other.locator("body").innerText()),
+        await other.locator("body").innerText());
+
+    /*  The next user of the same tab  */
+    await sign_in(page, "eve");
+    await page.waitForSelector(".HOME_NOTHING");
+    check("the next user of the tab finds nothing of the one before",
+        !/State of|Request/.test(await page.locator("body").innerText()));
 }
+
+async function open_developer(page)
+{
+    await page.locator(".yui-avatar").click();
+    await page.locator("[data-i18n='developer']").first().click();
+    await page.waitForSelector("#developer-traffic-logger");
+}
+
+const developer_log_has = (page, text) => page.evaluate(
+    (wanted) => document.getElementById("developer-traffic-logger").textContent.includes(wanted), text);
 
 async function phone(browser)
 {

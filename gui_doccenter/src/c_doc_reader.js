@@ -88,17 +88,21 @@ const INDEX_LEVELS = 3;
 
 /*  Why a file of the source is not served: the `cause` of the yuno  */
 const SKIPPED = {
-    "too-big":  "skipped too big",
-    "not-text": "skipped not text"
+    "too-big":      "skipped too big",
+    "not-text":     "skipped not text",
+    "bad-name":     "skipped bad name",
+    "not-readable": "skipped not readable"
 };
-export const SKIPPED_I18N_KEYS = ["skipped too big", "skipped not text", "skipped"];
+export const SKIPPED_I18N_KEYS = [
+    "skipped too big", "skipped not text", "skipped bad name", "skipped not readable", "skipped"
+];
 
 export const TREE_I18N_KEYS = ["no document matches", "there are no documents"];
 
 export const NOTICE_I18N_KEYS = [
     "you can read nothing yet", "source not there", "document not there",
     "the documents could not be read", "the document could not be read",
-    "skipped too big", "skipped not text", "skipped"
+    ...SKIPPED_I18N_KEYS
 ];
 
 /***************************************************************
@@ -835,7 +839,9 @@ function ac_sources(gobj, event, kw, src)
 }
 
 /***************************************************************
- *  {source, error}: the documents of a source, new or again.
+ *  {source, error}: the documents of a source, new or again. With an
+ *  error the link has no list of it any more, and nothing of it stays
+ *  on the screen.
  ***************************************************************/
 function ac_documents(gobj, event, kw, src)
 {
@@ -843,9 +849,9 @@ function ac_documents(gobj, event, kw, src)
         return 0;
     }
     if(kw.error) {
-        if(!list_of(gobj)) {
-            show_notice(gobj, "the documents could not be read");
-        }
+        gobj_read_attr(gobj, "$container").dataset.view = "document";
+        draw_list(gobj);
+        show_notice(gobj, "the documents could not be read");
         return 0;
     }
     const first = gobj.priv.shown === null;

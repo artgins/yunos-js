@@ -89,9 +89,9 @@ md.renderer.rules.link_open = function(tokens, idx, options, env, self)
         token.attrSet("class", "MD_LINK_OUT");
         token.attrSet("target", "_blank");
         token.attrSet("rel", "noopener noreferrer");
-        if(!token.attrGet("title")) {
-            token.attrSet("title", link.href);
-        }
+        /*  Never the title that the document writes: it could name
+         *  another site.  */
+        token.attrSet("title", link.href);
         return default_link_open(tokens, idx, options, env, self);
     }
     if(link.kind === "inside") {
