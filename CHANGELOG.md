@@ -6,6 +6,17 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## Unreleased: gui_doccenter 1.0.0, a new application
+
+- **`gui_doccenter`, the page to read private documents.** It is the SPA of the yuno
+  [`doccenter`](https://doc.yuneta.io/doccenter) (SDK 7.48.0). It has a home with the last
+  documents of each section, the tree of a source with a filter, and the document
+  with its index. Each user sees only the sources that their role names. A document that changes
+  in its repository changes on the screen, in the place where it was read.
+- It works on a phone, in the two themes, in English and in Spanish.
+- No document and no title stays in the browser after the logout, and no token goes through
+  JavaScript. See [The page for the browser](https://doc.yuneta.io/doccenter#doccenter-page).
+
 ## gui_agent 1.9.7, gui_treedb 1.7.1: gobj-ui ^7.45.1 (2026-12-31)
 
 - **A logout with a window open leaves no error in the log.** The shell stops the

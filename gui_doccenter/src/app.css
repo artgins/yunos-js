@@ -1,0 +1,424 @@
+/***********************************************************************
+ *          app.css
+ *
+ *          The two views of DocCenter and the text of a document. The
+ *          colours are the variables of Bulma, which follow the theme:
+ *          nothing here names one.
+ *
+ *          No transition and no animation, but for the mark of waiting
+ *          (.WAIT_MARK), that has to move.
+ *
+ *          Copyright (c) 2027, ArtGins.
+ *          All Rights Reserved.
+ ***********************************************************************/
+
+/* ====================================================================
+ *  What both views have
+ * ==================================================================== */
+.NOTICE {
+    padding: 1rem;
+    color: var(--bulma-text-weak);
+    overflow-wrap: anywhere;
+}
+
+/*  Most answers come before this: a mark that is seen for an instant is
+ *  a flicker. The animation is a delay, nothing moves with it.  */
+.WAIT_MARK {
+    visibility: hidden;
+}
+progress.WAIT_MARK:not(.READER_WAIT),
+[aria-busy="true"] > progress.WAIT_MARK {
+    animation-name: moveIndeterminate, wait-seen;
+    animation-duration: 1.5s, 1ms;
+    animation-delay: 0s, 300ms;
+    animation-iteration-count: infinite, 1;
+    animation-timing-function: linear, step-end;
+    animation-fill-mode: none, forwards;
+}
+@keyframes wait-seen {
+    to {
+        visibility: visible;
+    }
+}
+
+/*  The line of the source: its button and its name do not move when its
+ *  state changes, which goes last.  */
+.SOURCE_BAR {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+}
+.SOURCE_TITLE {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--bulma-text-strong);
+    overflow-wrap: anywhere;
+}
+.SOURCE_STATE {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 0.35rem;
+    font-size: 0.875rem;
+    color: var(--bulma-text-weak);
+}
+.SOURCE_DETAIL {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+}
+.SOURCE_DETAIL:empty {
+    display: none;
+}
+
+/* ====================================================================
+ *  The home page
+ * ==================================================================== */
+.HOME_PAGE {
+    flex: 1 1 0;
+    padding: 1rem;
+    overflow-y: auto;
+}
+.HOME_BODY {
+    margin-top: 1rem;
+}
+.HOME_SECTION + .HOME_SECTION {
+    margin-top: 2rem;
+}
+.HOME_SECTION_TITLE {
+    margin-bottom: 0.75rem;
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: var(--bulma-text-strong);
+}
+.HOME_SECTION_EMPTY {
+    color: var(--bulma-text-weak);
+}
+.HOME_CARDS {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+    gap: 0.75rem;
+}
+.HOME_CARD.box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0.875rem 1rem;
+    overflow: hidden;
+    color: var(--bulma-text);
+}
+.HOME_CARD.box:hover {
+    box-shadow: 0 0 0 2px var(--bulma-link);
+}
+.HOME_CARD_TITLE {
+    flex: none;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--bulma-link-text);
+    overflow-wrap: anywhere;
+}
+.HOME_CARD_DATE {
+    flex: none;
+    font-size: 0.8125rem;
+    color: var(--bulma-text-weak);
+}
+/*  How the document starts: what does not fit fades out, so that it is
+ *  seen that it goes on. A short one does not get there.  */
+.HOME_CARD_TEXT.content {
+    max-height: 9rem;
+    overflow: hidden;
+    font-size: 0.875rem;
+    mask-image: linear-gradient(to bottom, #000 6.5rem, transparent 9rem);
+}
+.HOME_CARD_TEXT.content :is(h1, h2, h3, h4, h5, h6) {
+    margin: 0 0 0.25rem;
+    font-size: 0.875rem;
+}
+.HOME_CARD_TEXT.content :is(p, ul, ol, pre, blockquote) {
+    margin-bottom: 0.35rem;
+}
+.HOME_SHOW_ALL {
+    margin-top: 0.75rem;
+}
+.HOME_COUNT {
+    margin-left: 0.4rem;
+}
+.HOME_TO_SOURCE {
+    margin: 0 0.5rem 0.5rem 1rem;
+}
+
+/* ====================================================================
+ *  The reader: one pane at a time on a phone, the list and the document
+ *  from a desktop, and the index too where there is place for it. Each
+ *  pane scrolls by itself.
+ * ==================================================================== */
+.READER_PAGE {
+    flex: 1 1 0;
+    display: flex;
+    min-height: 0;
+    overflow: hidden;
+}
+.READER_LIST,
+.READER_DOCUMENT {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+.READER_LIST {
+    flex: 1;
+    padding: 0.75rem;
+}
+.READER_LIST .SOURCE_TITLE {
+    font-size: 1rem;
+}
+.READER_FILTER_BOX {
+    flex: none;
+    margin: 0.75rem 0;
+}
+.READER_TREE {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+.TREE_ROW {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    width: 100%;
+    min-height: 2.5rem;
+    padding: 0.25rem 0.5rem 0.25rem calc(0.5rem + var(--depth) * 1.25rem);
+    border-radius: var(--bulma-radius);
+    text-align: start;
+    color: var(--bulma-text);
+    overflow-wrap: anywhere;
+}
+/*  Where the name of a directory of its level starts  */
+.TREE_DOCUMENT {
+    padding-left: calc(0.75rem + var(--depth) * 1.25rem);
+}
+a.TREE_ROW:hover,
+button.TREE_ROW:hover {
+    background-color: var(--bulma-background-hover);
+}
+.TREE_ROW[aria-current] {
+    background-color: var(--bulma-link-light);
+    color: var(--bulma-link-light-invert);
+    font-weight: 600;
+}
+.TREE_DIRECTORY {
+    font-weight: 600;
+}
+.TREE_MARK {
+    flex: none;
+    width: 1rem;
+    font-size: 0.75rem;
+}
+.TREE_COUNT {
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--bulma-text-weak);
+}
+.READER_SKIPPED {
+    flex: none;
+    max-height: 40%;
+    margin-top: 0.5rem;
+    overflow-y: auto;
+    font-size: 0.875rem;
+}
+.SKIPPED_TITLE {
+    cursor: pointer;
+}
+.SKIPPED_TITLE .TREE_COUNT {
+    margin-left: 0.35rem;
+}
+.SKIPPED_LIST li {
+    padding: 0.25rem 0 0.25rem 1rem;
+}
+.SKIPPED_PATH {
+    display: block;
+    font-family: var(--bulma-family-code);
+    overflow-wrap: anywhere;
+}
+.SKIPPED_CAUSE {
+    color: var(--bulma-text-weak);
+}
+
+.READER_DOCUMENT {
+    position: relative;
+    flex: 1;
+}
+.READER_HEAD {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--bulma-border-weak);
+    font-size: 0.875rem;
+}
+.READER_PATH {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-family: var(--bulma-family-code);
+    color: var(--bulma-text);
+}
+.READER_DATE {
+    flex: none;
+    margin-left: auto;
+    color: var(--bulma-text-weak);
+}
+.READER_WAIT.progress {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 0.25rem;
+    margin: 0;
+    border-radius: 0;
+}
+.READER_SCROLL {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+.READER_TEXT {
+    padding: 1.25rem 1rem 3rem;
+}
+.READER_TEXT:empty {
+    padding: 0;
+}
+.READER_INDEX {
+    display: none;
+}
+
+@media (max-width: 1023px) {
+    .READER_PAGE[data-view="list"] .READER_DOCUMENT,
+    .READER_PAGE[data-view="document"] .READER_LIST {
+        display: none;
+    }
+}
+@media (min-width: 1024px) {
+    .READER_TO_LIST.button {
+        display: none;
+    }
+    .READER_LIST {
+        flex: 0 0 min(22rem, 34%);
+        border-right: 1px solid var(--bulma-border-weak);
+    }
+    .TREE_ROW {
+        min-height: 2rem;
+    }
+    .READER_TEXT {
+        padding: 1.5rem 2rem 4rem;
+    }
+}
+@media (min-width: 1500px) {
+    .READER_OPEN_INDEX.button {
+        display: none;
+    }
+    .READER_INDEX:not(:empty) {
+        display: block;
+        flex: 0 0 17rem;
+        padding: 1rem 0.75rem;
+        overflow-y: auto;
+        border-left: 1px solid var(--bulma-border-weak);
+    }
+}
+
+.INDEX_ROW {
+    display: block;
+    padding: 0.3rem 0.5rem 0.3rem calc(0.5rem + var(--depth) * 1rem);
+    border-radius: var(--bulma-radius);
+    line-height: 1.35;
+    color: var(--bulma-text);
+    overflow-wrap: anywhere;
+}
+.INDEX_ROW:hover {
+    background-color: var(--bulma-background-hover);
+}
+.READER_INDEX .INDEX_ROW {
+    font-size: 0.875rem;
+}
+.READER_INDEX_LIST_IN_DIALOG .INDEX_ROW {
+    padding-top: 0.6rem;
+    padding-bottom: 0.6rem;
+}
+
+/* ====================================================================
+ *  The text of a document
+ * ==================================================================== */
+.DOC_TEXT {
+    overflow-wrap: anywhere;
+}
+/*  A line that the eye can follow; a table and a piece of code take the
+ *  width that there is.  */
+.READER_TEXT .DOC_MARKDOWN > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
+    max-width: 48rem;
+}
+.DOC_TEXT.content :is(h1, h2, h3, h4, h5, h6) {
+    line-height: 1.25;
+}
+.READER_TEXT.content h1 {
+    font-size: 1.75rem;
+}
+.READER_TEXT.content h2 {
+    padding-bottom: 0.25rem;
+    border-bottom: 1px solid var(--bulma-border-weak);
+    font-size: 1.375rem;
+}
+.READER_TEXT.content h3 {
+    font-size: 1.125rem;
+}
+.READER_TEXT.content :is(h4, h5, h6) {
+    font-size: 1rem;
+}
+.DOC_TEXT code {
+    color: var(--bulma-text-strong);
+}
+.DOC_TEXT a code {
+    color: inherit;
+}
+.DOC_TEXT .MD_LINK_IN,
+.DOC_TEXT .MD_LINK_OUT {
+    color: var(--bulma-link-text);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+}
+.DOC_TEXT .MD_LINK_NONE,
+.DOC_TEXT .MD_IMAGE_NONE {
+    border-bottom: 1px dotted currentColor;
+    cursor: help;
+}
+.DOC_TEXT .MD_TABLE {
+    margin-bottom: 1rem;
+    overflow-x: auto;
+}
+.DOC_TEXT .MD_TABLE table {
+    width: auto;
+    margin-bottom: 0;
+}
+.DOC_TEXT .MD_TABLE :is(th, td) {
+    min-width: 6rem;
+    overflow-wrap: break-word;
+}
+.DOC_TEXT .MD_TASK {
+    list-style: none;
+    margin-left: -1.25em;
+}
+.DOC_TEXT .MD_DATA {
+    font-size: 0.8125rem;
+}
+.DOC_TEXT .DOC_PLAIN {
+    padding: 0;
+    background: none;
+    white-space: pre-wrap;
+}

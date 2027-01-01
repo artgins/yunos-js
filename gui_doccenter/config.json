@@ -1,0 +1,15 @@
+{
+    "_comment": "Build-time config for index.html (read by the @yuneta/gobj-ui html-transform Vite plugin). title + metadata + Content-Security-Policy connect-src.",
+
+    "title": "DocCenter",
+
+    "metadata": {
+        "application-name": "DocCenter",
+        "description": "Reader of the private documents that a doccenter yuno keeps.",
+        "keywords": "yuneta doccenter documents markdown gui"
+    },
+
+    "csp_connect_src": [
+        "_comment: The page, the login (/auth/) and the yuno (/ws) share ONE origin, so connect-src is 'self' alone, which the plugin always writes. Nothing to add: a page that shows private documents must not be able to send them to another host."
+    ]
+}

@@ -1,0 +1,141 @@
+{
+    "_comment": "DocCenter shell config. Two places: Home (what the configuration of the yuno puts first) and Documents (the tree of a source and the document that is read). The position inside each one is the tail of its route (doc_routes.js), so every document, and every heading of it, has an address of its own. The left rail on desktop and the bottom icon-bar on mobile; the rest hangs off the avatar.",
+
+    "shell": {
+        "breakpoints": "bulma",
+
+        "zones": {
+            "top":     { "host": "toolbar",        "show_on": "*" },
+            "left":    { "host": "menu.primary",   "show_on": ">=desktop" },
+            "bottom":  { "host": "menu.primary",   "show_on": "<desktop"  },
+            "center":  { "host": "stage.main" }
+        },
+
+        "stages": {
+            "main": { "zone": "center", "default_route": "/home" }
+        },
+
+        "routes": {
+            "/preferences": {
+                "stage": "main",
+                "gclass": "C_YUI_PREFERENCES",
+                "lifecycle": "lazy_destroy"
+            }
+        }
+    },
+
+    "toolbar": {
+        "zone": "top",
+        "aria_label": "doccenter toolbar",
+        "items": [
+            {
+                "id": "brand",
+                "type": "brand",
+                "logo": "/doccenter-mark.svg",
+                "wordmark": "DocCenter",
+                "alt": "DocCenter",
+                "aria_label": "home",
+                "action": { "type": "navigate", "route": "/home" }
+            },
+            {
+                "id": "lang",
+                "icon": "yi-language",
+                "name": "ES/EN",
+                "align": "end",
+                "aria_label": "toggle language",
+                "action": { "type": "event", "event": "EV_TOGGLE_LANGUAGE" }
+            },
+            {
+                "id": "theme",
+                "icon": "yi-moon",
+                "name": "",
+                "align": "end",
+                "aria_label": "toggle dark theme",
+                "action": { "type": "event", "event": "EV_TOGGLE_THEME" }
+            },
+            {
+                "id": "conn",
+                "type": "connection",
+                "align": "end",
+                "aria_label": "backend connection",
+                "tooltip": "backend connection"
+            },
+            {
+                "id": "user",
+                "type": "avatar",
+                "align": "end",
+                "aria_label": "account menu",
+                "action": {
+                    "type": "dropdown",
+                    "items": [
+                        {
+                            "id": "preferences",
+                            "name": "preferences",
+                            "icon": "yi-sliders",
+                            "action": { "type": "navigate", "route": "/preferences" }
+                        },
+                        { "type": "divider" },
+                        {
+                            "id": "developer",
+                            "name": "developer",
+                            "icon": "yi-bug",
+                            "action": { "type": "event", "event": "EV_OPEN_DEVTOOLS" }
+                        },
+                        {
+                            "id": "sitemap",
+                            "name": "site map",
+                            "icon": "yi-sitemap",
+                            "action": { "type": "event", "event": "EV_OPEN_SITEMAP" }
+                        },
+                        {
+                            "id": "about",
+                            "name": "about",
+                            "icon": "yi-circle-info",
+                            "action": { "type": "event", "event": "EV_OPEN_ABOUT" }
+                        },
+                        { "type": "divider" },
+                        {
+                            "id": "logout",
+                            "name": "logout",
+                            "icon": "yi-right-from-bracket",
+                            "action": { "type": "event", "event": "EV_LOGOUT" }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+
+    "menu": {
+        "primary": {
+            "render": {
+                "left":   { "layout": "vertical", "icon_pos": "left", "show_label": true },
+                "bottom": { "layout": "icon-bar", "icon_pos": "top",  "show_label": true }
+            },
+            "items": [
+                {
+                    "id": "home",
+                    "name": "home",
+                    "icon": "yi-house",
+                    "route": "/home",
+                    "target": {
+                        "stage": "main",
+                        "gclass": "C_DOC_HOME",
+                        "lifecycle": "keep_alive"
+                    }
+                },
+                {
+                    "id": "documents",
+                    "name": "documents",
+                    "icon": "yi-folder-tree",
+                    "route": "/documents",
+                    "target": {
+                        "stage": "main",
+                        "gclass": "C_DOC_READER",
+                        "lifecycle": "keep_alive"
+                    }
+                }
+            ]
+        }
+    }
+}

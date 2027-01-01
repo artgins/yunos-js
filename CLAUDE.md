@@ -26,7 +26,7 @@ shape), a `<label for=x>` over a control carrying only `name=x`, a
 A `<label>` that **wraps** its control does. A LITERAL `aria-label` next to a
 visible `i18n` label OVERRIDES it for a reader — worse than none.
 
-⚠️ Both these yunos mount gobj-ui's **Developer window**, whose 53 keys (from 7
+⚠️ These yunos mount gobj-ui's **Developer window**, whose 53 keys (from 7
 sites) arrive as VARIABLES, so no scan of the source sees them. Since gobj-ui
 `7.26.27` `yui_dev.js` publishes them as data (`YUI_DEV_I18N_KEYS`), and
 `validate-locales` reads that list in every gobj-ui module the app mounts and
@@ -40,21 +40,22 @@ switch language**. The full rule lives in ONE place, gobj-ui's README
 
 ## This repo in the yunetas ecosystem
 
-- The JS **yunos** (browser SPAs): `gui_agent`, `gui_treedb`. The most
-  active-changing JS layer; it evolves on `main` with its own `CHANGELOG.md`.
+- The JS **yunos** (browser SPAs): `gui_agent`, `gui_treedb`,
+  `gui_doccenter` (the page of the yuno `doccenter`). The most active-changing
+  JS layer; it evolves on `main` with its own `CHANGELOG.md`.
 - Depends on `@yuneta/gobj-js` / `@yuneta/gobj-ui` (v2) from the **npm
   registry**, like every application — not on the `kernel/js/*` checkouts. So a local
   edit to those libraries does NOT reach these SPAs: publish the library, then
   raise the range in the yuno's `package.json`.
 - To ship: commit on `main` here, **tag the release**, then **bump the
   `yunos/js` submodule pointer in yunetas**.
-- **The two yunos are on SEPARATE version lines** (since 0.17.x /
-  0.22.x): `gui_agent` and `gui_treedb` each bump their own `package.json`
-  when they change, and only then. A CHANGELOG heading names the yuno(s) and
+- **Each yuno is on its OWN version line** (since 0.17.x /
+  0.22.x): each one bumps its own `package.json`
+  when it changes, and only then. A CHANGELOG heading names the yuno(s) and
   version(s) it ships, and the libraries it moves to:
   `## gui_agent 0.22.90, gui_treedb 0.17.63 + gobj-ui ^7.25.16 (2026-09-24)`.
   A release that touches only one yuno names only that one.
-- **Both yunos' versions have one digit per segment** (rule of 2026-10-24,
+- **The versions of the yunos have one digit per segment** (rule of 2026-10-24,
   the same as the `yunetas` CLI's): each segment is 0-9 and rolls over like
   an odometer -- x.y.9 -> x.(y+1).0, x.9.9 -> (x+1).0.0. gui_agent 0.29.116
   and gui_treedb 0.17.172 had grown unreadable, so both went to **1.0.0**
