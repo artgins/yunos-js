@@ -8,9 +8,20 @@
  *          No transition and no animation, but for the mark of waiting
  *          (.WAIT_MARK), that has to move.
  *
+ *          The sizes of the text are four, to read for a long time: the
+ *          document (--text-document), the list (--text-list), what goes
+ *          with them (1rem) and the small marks (--text-small). Nothing is
+ *          smaller.
+ *
  *          Copyright (c) 2027, ArtGins.
  *          All Rights Reserved.
  ***********************************************************************/
+
+:root {
+    --text-document: 1.125rem;
+    --text-list: 1.0625rem;
+    --text-small: 0.9375rem;
+}
 
 /* ====================================================================
  *  What both views have
@@ -50,7 +61,7 @@ progress.WAIT_MARK:not(.READER_WAIT),
     gap: 0.5rem 0.75rem;
 }
 .SOURCE_TITLE {
-    font-size: 1.25rem;
+    font-size: 1.375rem;
     font-weight: 600;
     color: var(--bulma-text-strong);
     overflow-wrap: anywhere;
@@ -60,7 +71,6 @@ progress.WAIT_MARK:not(.READER_WAIT),
     flex-wrap: wrap;
     align-items: center;
     gap: 0 0.35rem;
-    font-size: 0.875rem;
     color: var(--bulma-text-weak);
 }
 .SOURCE_DETAIL {
@@ -87,7 +97,7 @@ progress.WAIT_MARK:not(.READER_WAIT),
 }
 .HOME_SECTION_TITLE {
     margin-bottom: 0.75rem;
-    font-size: 1.125rem;
+    font-size: 1.25rem;
     font-weight: 600;
     color: var(--bulma-text-strong);
 }
@@ -117,6 +127,7 @@ progress.WAIT_MARK:not(.READER_WAIT),
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: hidden;
+    font-size: var(--text-list);
     font-weight: 600;
     line-height: 1.3;
     color: var(--bulma-link-text);
@@ -124,20 +135,19 @@ progress.WAIT_MARK:not(.READER_WAIT),
 }
 .HOME_CARD_DATE {
     flex: none;
-    font-size: 0.8125rem;
+    font-size: var(--text-small);
     color: var(--bulma-text-weak);
 }
 /*  How the document starts: what does not fit fades out, so that it is
  *  seen that it goes on. A short one does not get there.  */
 .HOME_CARD_TEXT.content {
-    max-height: 9rem;
+    max-height: 10.5rem;
     overflow: hidden;
-    font-size: 0.875rem;
-    mask-image: linear-gradient(to bottom, #000 6.5rem, transparent 9rem);
+    mask-image: linear-gradient(to bottom, #000 7.5rem, transparent 10.5rem);
 }
 .HOME_CARD_TEXT.content :is(h1, h2, h3, h4, h5, h6) {
     margin: 0 0 0.25rem;
-    font-size: 0.875rem;
+    font-size: 1rem;
 }
 .HOME_CARD_TEXT.content :is(p, ul, ol, pre, blockquote) {
     margin-bottom: 0.35rem;
@@ -175,7 +185,7 @@ progress.WAIT_MARK:not(.READER_WAIT),
     padding: 0.75rem;
 }
 .READER_LIST .SOURCE_TITLE {
-    font-size: 1rem;
+    font-size: 1.125rem;
 }
 .READER_FILTER_BOX {
     flex: none;
@@ -195,6 +205,7 @@ progress.WAIT_MARK:not(.READER_WAIT),
     min-height: 2.5rem;
     padding: 0.25rem 0.5rem 0.25rem calc(0.5rem + var(--depth) * 1.25rem);
     border-radius: var(--bulma-radius);
+    font-size: var(--text-list);
     text-align: start;
     color: var(--bulma-text);
     overflow-wrap: anywhere;
@@ -218,10 +229,10 @@ button.TREE_ROW:hover {
 .TREE_MARK {
     flex: none;
     width: 1rem;
-    font-size: 0.75rem;
+    font-size: var(--text-small);
 }
 .TREE_COUNT {
-    font-size: 0.8125rem;
+    font-size: var(--text-small);
     font-weight: 400;
     color: var(--bulma-text-weak);
 }
@@ -230,7 +241,6 @@ button.TREE_ROW:hover {
     max-height: 40%;
     margin-top: 0.5rem;
     overflow-y: auto;
-    font-size: 0.875rem;
 }
 .SKIPPED_TITLE {
     cursor: pointer;
@@ -261,7 +271,6 @@ button.TREE_ROW:hover {
     gap: 0.5rem 0.75rem;
     padding: 0.5rem 0.75rem;
     border-bottom: 1px solid var(--bulma-border-weak);
-    font-size: 0.875rem;
 }
 .READER_PATH {
     min-width: 0;
@@ -292,6 +301,7 @@ button.TREE_ROW:hover {
 }
 .READER_TEXT {
     padding: 1.25rem 1rem 3rem;
+    font-size: var(--text-document);
 }
 .READER_TEXT:empty {
     padding: 0;
@@ -300,6 +310,11 @@ button.TREE_ROW:hover {
     display: none;
 }
 
+@media (max-width: 768px) {
+    .READER_HEAD {
+        font-size: var(--text-small);
+    }
+}
 @media (max-width: 1023px) {
     .READER_PAGE[data-view="list"] .READER_DOCUMENT,
     .READER_PAGE[data-view="document"] .READER_LIST {
@@ -311,11 +326,11 @@ button.TREE_ROW:hover {
         display: none;
     }
     .READER_LIST {
-        flex: 0 0 min(22rem, 34%);
+        flex: 0 0 min(24rem, 34%);
         border-right: 1px solid var(--bulma-border-weak);
     }
     .TREE_ROW {
-        min-height: 2rem;
+        min-height: 2.25rem;
     }
     .READER_TEXT {
         padding: 1.5rem 2rem 4rem;
@@ -327,7 +342,7 @@ button.TREE_ROW:hover {
     }
     .READER_INDEX:not(:empty) {
         display: block;
-        flex: 0 0 17rem;
+        flex: 0 0 19rem;
         padding: 1rem 0.75rem;
         overflow-y: auto;
         border-left: 1px solid var(--bulma-border-weak);
@@ -345,9 +360,6 @@ button.TREE_ROW:hover {
 .INDEX_ROW:hover {
     background-color: var(--bulma-background-hover);
 }
-.READER_INDEX .INDEX_ROW {
-    font-size: 0.875rem;
-}
 .READER_INDEX_LIST_IN_DIALOG .INDEX_ROW {
     padding-top: 0.6rem;
     padding-bottom: 0.6rem;
@@ -362,24 +374,24 @@ button.TREE_ROW:hover {
 /*  A line that the eye can follow; a table and a piece of code take the
  *  width that there is.  */
 .READER_TEXT .DOC_MARKDOWN > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
-    max-width: 48rem;
+    max-width: 54rem;
 }
 .DOC_TEXT.content :is(h1, h2, h3, h4, h5, h6) {
     line-height: 1.25;
 }
 .READER_TEXT.content h1 {
-    font-size: 1.75rem;
+    font-size: 1.75em;
 }
 .READER_TEXT.content h2 {
     padding-bottom: 0.25rem;
     border-bottom: 1px solid var(--bulma-border-weak);
-    font-size: 1.375rem;
+    font-size: 1.375em;
 }
 .READER_TEXT.content h3 {
-    font-size: 1.125rem;
+    font-size: 1.15em;
 }
 .READER_TEXT.content :is(h4, h5, h6) {
-    font-size: 1rem;
+    font-size: 1em;
 }
 .DOC_TEXT code {
     color: var(--bulma-text-strong);
@@ -406,8 +418,9 @@ button.TREE_ROW:hover {
     width: auto;
     margin-bottom: 0;
 }
+/*  A date fits in one line  */
 .DOC_TEXT .MD_TABLE :is(th, td) {
-    min-width: 6rem;
+    min-width: 7em;
     overflow-wrap: break-word;
 }
 .DOC_TEXT .MD_TASK {
@@ -415,7 +428,7 @@ button.TREE_ROW:hover {
     margin-left: -1.25em;
 }
 .DOC_TEXT .MD_DATA {
-    font-size: 0.8125rem;
+    font-size: var(--text-small);
 }
 .DOC_TEXT .DOC_PLAIN {
     padding: 0;

@@ -6,6 +6,12 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_doccenter 1.0.1: a larger text (2027-01-02)
+
+- **The text is larger on every page.** A document has 18 pixels (16 before), and the list, its index and
+  the cards of the home page grow with it. The longest line has the same number of words.
+- A date in a table stays in one line.
+
 ## gui_doccenter 1.0.0: a new application (2027-01-02)
 
 - **`gui_doccenter`, the page to read private documents.** It is the SPA of the yuno
