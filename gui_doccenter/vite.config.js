@@ -20,6 +20,17 @@
 import { defineConfig } from "vite";
 import { yunetaHtmlPlugin } from "@yuneta/gobj-ui/vite-plugin-yuneta-html.js";
 import { yunetaLicensesPlugin } from "@yuneta/gobj-ui/vite-plugin-yuneta-licenses.js";
+import { readFileSync } from "node:fs";
+
+/***********************************************************************
+ *  The version of a library in this bundle, for "About": the one that is
+ *  installed, not the range of package.json.
+ ***********************************************************************/
+function version_of(library)
+{
+    const file = new URL(`./node_modules/${library}/package.json`, import.meta.url);
+    return JSON.parse(readFileSync(file, "utf8")).version;
+}
 
 /***********************************************************************
  *  In production the web server in front gives the page, /auth/ and /ws
@@ -70,6 +81,10 @@ function chunk_of(id)
 }
 
 export default defineConfig({
+    define: {
+        __GOBJ_JS_VERSION__: JSON.stringify(version_of("@yuneta/gobj-js")),
+        __GOBJ_UI_VERSION__: JSON.stringify(version_of("@yuneta/gobj-ui"))
+    },
     resolve: {
         /*
          *  gobj-ui declares this whole list as peerDependencies and

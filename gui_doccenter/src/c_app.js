@@ -28,6 +28,10 @@
  *      out of the address bar; when the session ends by itself the address
  *      stays, for the same user to go on after the next login.
  *
+ *      The developer tools are off until the reader turns them on in the
+ *      Preferences page (developer_tools.js): with them off there is no
+ *      entry in the account menu, no window and no trace.
+ *
  *      The flow is the one of gui_agent, where each of its cases was met.
  *
  *          Copyright (c) 2026-2027, ArtGins.
@@ -42,7 +46,6 @@ import {
     gobj_subscribe_event, gobj_send_event, gobj_post_event,
     gobj_find_service, gobj_yuno,
     gobj_start, gobj_start_tree, gobj_stop, gobj_stop_tree, gobj_destroy, gobj_is_running,
-    createElement2,
     refresh_language,
 } from "@yuneta/gobj-js";
 
@@ -56,6 +59,7 @@ import {
     yui_shell_set_connection_state,
     yui_shell_language_changed,
     yui_shell_register_event_handler,
+    yui_shell_set_dropdown_entry_shown,
 } from "@yuneta/gobj-ui/src/c_yui_shell.js";
 import {yui_install_ask_once} from "@yuneta/gobj-ui/src/yui_install.js";
 import {yui_shell_show_modal} from "@yuneta/gobj-ui/src/shell_modals.js";
@@ -65,14 +69,19 @@ import {
     setup_dev,
     apply_dev_traces,
     dev_window_was_open,
+    close_dev_window,
+    stop_dev,
     clear_developer_log,
 } from "@yuneta/gobj-ui/src/yui_dev.js";
 
 import {switch_locale, current_locale} from "./locales/locales.js";
 import {current_theme, apply_theme, toggle_theme} from "./theme.js";
+import {
+    developer_tools_are_on, keep_developer_tools, build_developer_tools_box,
+} from "./developer_tools.js";
+import {build_about} from "./about.js";
 import {mount_login} from "./login.js";
 import {AUTH_ERROR_I18N_KEYS, login_is_logged_in, login_holds_session} from "./c_login.js";
-import pkg from "../package.json";
 
 
 /***************************************************************
@@ -141,11 +150,11 @@ function mt_create(gobj)
         languages:        [{value: "en", text: "English"}, {value: "es", text: "Español"}],
         current_language: current_locale,
         set_language:     switch_locale,
+        sections:         () => [build_developer_tools_box(gobj)],
     });
 
-    /*  The traces chosen in the developer panel, before the link starts:
-     *  they say the first message too.  */
-    apply_dev_traces();
+    /*  Before the link starts: its first message is traced too  */
+    apply_developer_tools(gobj);
 
     gobj_create_service("login", "C_LOGIN", {subscriber: gobj}, gobj);
 
@@ -240,6 +249,24 @@ function session_is_alive()
 }
 
 /***************************************************************
+ *  What the choice of the reader changes. With the tools off, a trace
+ *  that was on before would go on with no window to turn it off.
+ ***************************************************************/
+function apply_developer_tools(gobj)
+{
+    const {shell} = gobj.priv;
+    const on = developer_tools_are_on();
+    if(on) {
+        apply_dev_traces();
+    } else {
+        stop_dev();
+    }
+    if(shell) {
+        yui_shell_set_dropdown_entry_shown(shell, "user", "developer", on);
+    }
+}
+
+/***************************************************************
  *  The shell, once per session. Subscribed only to what this service
  *  does: the views subscribe to the rest.
  ***************************************************************/
@@ -265,7 +292,8 @@ function build_shell(gobj)
     refresh_language(document.body, t);
     update_theme_icon(gobj);
 
-    /*  The developer panel, if it was open  */
+    /*  The developer window, if it was open  */
+    yui_shell_set_dropdown_entry_shown(shell, "user", "developer", developer_tools_are_on());
     if(dev_window_was_open() && !gobj_find_service("Developer-Window", false)) {
         setup_dev(gobj, true);
     }
@@ -639,19 +667,23 @@ function ac_toggle_language(gobj, event, kw, src)
 }
 
 /***************************************************************
- *  The developer panel: opens, or closes when it is open.
+ *  {on}: the box of the Preferences page.
+ ***************************************************************/
+function ac_set_developer_tools(gobj, event, kw, src)
+{
+    keep_developer_tools(kw.on);
+    apply_developer_tools(gobj);
+    return 0;
+}
+
+/***************************************************************
+ *  The developer window: opens, or closes when it is open.
  ***************************************************************/
 function ac_open_devtools(gobj, event, kw, src)
 {
-    const win = gobj_find_service("Developer-Window", false);
-    if(!win) {
+    if(!close_dev_window()) {
         setup_dev(gobj, true);
-        return 0;
     }
-    if(gobj_is_running(win)) {
-        gobj_stop_tree(win);
-    }
-    gobj_destroy(win);
     return 0;
 }
 
@@ -665,7 +697,7 @@ function ac_open_sitemap(gobj, event, kw, src)
 }
 
 /***************************************************************
- *  What this is, its version and the licenses of what it is made of.
+ *  "About" (about.js): opens, or closes when it is open.
  ***************************************************************/
 function ac_open_about(gobj, event, kw, src)
 {
@@ -674,20 +706,7 @@ function ac_open_about(gobj, event, kw, src)
         priv.about_modal.close();
         return 0;
     }
-    const $about = createElement2(["div", {class: "ABOUT_BOX"}, [
-        ["img", {class: "ABOUT_MARK", src: "/doccenter-mark.svg", alt: "", width: "56", height: "56"}],
-        ["div", {class: "ABOUT_TEXT"}, [
-            ["p", {class: "ABOUT_NAME title is-4"}, `DocCenter ${pkg.version}`],
-            ["p", {class: "ABOUT_DESCRIPTION", i18n: "about description"}, "about description"],
-            ["p", {class: "ABOUT_LINKS"}, [
-                ["a", {class: "ABOUT_DOC", href: "https://doc.yuneta.io/yunos/doccenter",
-                       target: "_blank", rel: "noopener noreferrer", i18n: "documentation"}, "documentation"],
-                ["a", {class: "ABOUT_LICENSES", href: "/licenses.txt",
-                       target: "_blank", rel: "noopener noreferrer", i18n: "licenses"}, "licenses"]
-            ]]
-        ]]
-    ]]);
-    priv.about_modal = yui_shell_show_modal(priv.shell, $about, {
+    priv.about_modal = yui_shell_show_modal(priv.shell, build_about(gobj_read_attr(gobj, "username")), {
         dialog:        true,
         logical_class: "ABOUT",
         title:         "about",
@@ -752,6 +771,7 @@ function create_gclass(gclass_name)
             ["EV_LOGOUT",           ac_logout,          null],
             ["EV_TOGGLE_THEME",     ac_toggle_theme,    null],
             ["EV_TOGGLE_LANGUAGE",  ac_toggle_language, null],
+            ["EV_SET_DEVELOPER_TOOLS", ac_set_developer_tools, null],
             ["EV_OPEN_DEVTOOLS",    ac_open_devtools,   null],
             ["EV_OPEN_SITEMAP",     ac_open_sitemap,    null],
             ["EV_OPEN_ABOUT",       ac_open_about,      null]
@@ -777,6 +797,7 @@ function create_gclass(gclass_name)
         ["EV_LOGOUT",           0],
         ["EV_TOGGLE_THEME",     0],
         ["EV_TOGGLE_LANGUAGE",  0],
+        ["EV_SET_DEVELOPER_TOOLS", 0],  /*  from the Preferences page  */
         ["EV_OPEN_DEVTOOLS",    0],
         ["EV_OPEN_SITEMAP",     0],
         ["EV_OPEN_ABOUT",       0]

@@ -435,3 +435,76 @@ button.TREE_ROW:hover {
     background: none;
     white-space: pre-wrap;
 }
+
+/* ====================================================================
+ *  "About", and the box of the Preferences page
+ * ==================================================================== */
+.ABOUT_BOX {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    max-width: 32rem;
+}
+.ABOUT_HEAD {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+.ABOUT_MARK {
+    flex: none;
+}
+.ABOUT_NAME {
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--bulma-text-strong);
+}
+.ABOUT_VERSION {
+    display: flex;
+    gap: 0.35rem;
+    color: var(--bulma-text-weak);
+}
+.ABOUT_TABLE :is(th, td) {
+    padding: 0.25rem 0;
+    vertical-align: top;
+    text-align: start;
+}
+.ABOUT_TABLE .ABOUT_LABEL {
+    padding-inline-end: 1rem;
+    font-weight: 400;
+    white-space: nowrap;
+    color: var(--bulma-text-weak);
+}
+.ABOUT_VALUE {
+    color: var(--bulma-text-strong);
+    overflow-wrap: anywhere;
+}
+.ABOUT_PIECE {
+    display: inline-block;
+    margin-inline-end: 0.3em;
+    white-space: nowrap;
+}
+.ABOUT_LINKS,
+.ABOUT_RIGHTS {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+}
+.ABOUT_LINK {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+}
+.ABOUT_RIGHTS {
+    font-size: var(--text-small);
+    color: var(--bulma-text-weak);
+}
+.DEVELOPER_TOOLS_LABEL {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+.DEVELOPER_TOOLS_HELP {
+    margin-top: 0.35rem;
+    font-size: var(--text-small);
+    color: var(--bulma-text-weak);
+}

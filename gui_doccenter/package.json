@@ -1,7 +1,7 @@
 {
   "name": "gui-doccenter",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "license": "MIT",
   "type": "module",
   "description": "DocCenter — web SPA (gobj-ui v2 declarative shell) to read the documents that a doccenter yuno keeps: private markdown documents, each source for the users who may read it. It serves any deployment with one build: the page, the login and the yuno share one origin.",
@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@yuneta/gobj-js": "^7.45.1",
-    "@yuneta/gobj-ui": "^7.45.3",
+    "@yuneta/gobj-ui": "^7.48.0",
     "bulma": "^1.0.4",
     "i18next": "^27.2.17",
     "markdown-it": "^15.3.0"

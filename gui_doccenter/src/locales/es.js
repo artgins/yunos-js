@@ -24,8 +24,18 @@ const es = {
         "documents": "Documentos",
         "about": "Acerca de",
         "about description": "Documentos privados, cifrados donde se guardan, para quien puede leerlos.",
+        "version": "Versión",
+        "server": "Servidor",
+        "user": "Usuario",
+        "made with": "Hecho con",
         "documentation": "Documentación",
-        "licenses": "Licencias",
+        "source code": "Código fuente",
+        "licenses of its libraries": "Licencias de sus bibliotecas",
+        "free software, mit license": "Software libre, licencia MIT",
+
+        /*  The preferences  */
+        "developer tools": "Herramientas de desarrollo",
+        "developer tools help": "Añade «Desarrollador» al menú de la cuenta: una ventana con los mensajes entre esta página y el servidor.",
 
         /*  The login  */
         "login welcome title": "Tus documentos, en privado",

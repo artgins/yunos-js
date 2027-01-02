@@ -43,6 +43,8 @@ vi.mock("@yuneta/gobj-ui/src/yui_dev.js", () => ({
     setup_dev:           () => {},
     apply_dev_traces:    () => {},
     dev_window_was_open: () => false,
+    close_dev_window:    () => false,
+    stop_dev:            () => {},
     clear_developer_log: () => {
         logs_cleared++;
     }

@@ -673,6 +673,72 @@ async function texts(page)
     await shot(page, "desktop-home-es");
 }
 
+/*  "About", and the developer tools that the reader turns on  */
+async function account_menu(page)
+{
+    const {yui_low_contrast} = await import(join(HERE, "node_modules/@yuneta/gobj-ui/src/yui_page_checks.js"));
+    const entries = async () => {
+        await page.locator(".yui-avatar").click();
+        const found = await page.locator("[data-dropdown-item-id]").evaluateAll(
+            (rows) => rows.map(($row) => $row.dataset.dropdownItemId));
+        await page.locator(".yui-avatar").click();
+        return found.join();
+    };
+    const OFF = "preferences,sitemap,about,logout";
+    const ON = "preferences,developer,sitemap,about,logout";
+
+    check("the developer tools are off at first", await entries() === OFF, await entries());
+
+    await open_about(page);
+    const about = await text_of(page, ".ABOUT_BOX");
+    const {version} = JSON.parse(readFileSync(join(HERE, "package.json"), "utf8"));
+    check("'about' says the version, the server, the user and the libraries",
+        about.includes(version) && about.includes("localhost") && about.includes("ana@example.com") &&
+        /gobj-js \d+\.\d+\.\d+,\s*gobj-ui \d+\.\d+\.\d+/.test(about), about);
+    for(const sel of [".ABOUT_VERSION", ".ABOUT_LABEL", ".ABOUT_VALUE", ".ABOUT_LINK", ".ABOUT_RIGHTS"]) {
+        const low = await yui_low_contrast(page, sel);
+        check(`${sel} reads in both themes`, low.length === 0, low);
+    }
+    await shot(page, "desktop-about");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".ABOUT_BOX", {state: "detached"});
+
+    await developer_tools(page, true);
+    await shot(page, "desktop-preferences");
+    const low = await yui_low_contrast(page, ".DEVELOPER_TOOLS_HELP");
+    check(".DEVELOPER_TOOLS_HELP reads in both themes", low.length === 0, low);
+    check("the box adds 'developer' to the account menu", await entries() === ON, await entries());
+    await open_developer(page);
+    await page.locator("[data-trace='traffic']").click();
+    const kept = () => page.evaluate(() => JSON.stringify({...localStorage}));
+    check("the browser keeps the trace", /ievents/.test(await kept()), await kept());
+
+    await developer_tools(page, false);
+    check("without the box there is no entry, no window and no trace", await entries() === OFF &&
+        await page.locator("#developer-traffic-logger").count() === 0 && !/ievents/.test(await kept()),
+        [await entries(), await kept()]);
+    await developer_tools(page, true);
+    await page.reload();
+    await page.waitForSelector(".DEVELOPER_TOOLS_INPUT");
+    check("the choice stays after a reload, and the window that was closed stays closed",
+        await page.locator(".DEVELOPER_TOOLS_INPUT").isChecked() && await entries() === ON &&
+        await page.locator("#developer-traffic-logger").count() === 0);
+    await developer_tools(page, false);
+}
+
+async function open_about(page)
+{
+    await page.locator(".yui-avatar").click();
+    await page.locator("[data-dropdown-item-id='about']").click();
+    await page.waitForSelector(".ABOUT_BOX");
+}
+
+async function developer_tools(page, on)
+{
+    await page.goto(`${ORIGIN}/#/preferences`);
+    await page.locator(".DEVELOPER_TOOLS_INPUT").setChecked(on);
+}
+
 /*  What stays in the browser, and what the logout leaves  */
 async function the_end(page)
 {
@@ -681,6 +747,7 @@ async function the_end(page)
 
     /*  The same session in two tabs, with the traffic of the developer
      *  window on: every document that is read is in its log  */
+    await developer_tools(page, true);
     await open_developer(page);
     await page.locator("[data-trace='traffic']").click();
     const other = await page.context().newPage();
@@ -716,7 +783,7 @@ async function the_end(page)
 async function open_developer(page)
 {
     await page.locator(".yui-avatar").click();
-    await page.locator("[data-i18n='developer']").first().click();
+    await page.locator("[data-dropdown-item-id='developer']").click();
     await page.waitForSelector("#developer-traffic-logger");
 }
 
@@ -731,6 +798,17 @@ async function phone(browser)
     await sign_in(page, "ana");
     await shot(page, "phone-home");
     check("phone, the home page fits", (await faults_of(page)).length === 0, await faults_of(page));
+    await open_about(page);
+    await shot(page, "phone-about");
+    check("phone, 'about' fits", (await faults_of(page)).length === 0, await faults_of(page));
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".ABOUT_BOX", {state: "detached"});
+    await page.goto(`${ORIGIN}/#/preferences`);
+    await page.waitForSelector(".DEVELOPER_TOOLS_INPUT");
+    await shot(page, "phone-preferences");
+    check("phone, the preferences fit", (await faults_of(page)).length === 0, await faults_of(page));
+    await page.goto(`${ORIGIN}/#/home`);
+    await page.waitForSelector(".HOME_CARD");
     await page.locator(".yui-zone-bottom a").nth(1).tap();
     await page.waitForSelector(".TREE_DOCUMENT");
     await shot(page, "phone-list");
@@ -830,6 +908,7 @@ async function inside()
             const [page] = await Promise.all([desktop(browser), phone(browser), no_permission(browser)]);
             doccenter = await reconnection(page, doccenter);
             await texts(page);
+            await account_menu(page);
             await the_end(page);
         }
     } catch(error) {

@@ -6,6 +6,16 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## gui_doccenter 1.0.2 + gobj-ui ^7.48.0: "About", and the developer tools as a preference (2027-01-02)
+
+- **The developer window is off, and the reader turns it on.** The Preferences page has the box
+  "Developer tools". It adds the entry "Developer" to the account menu. When the reader clears the
+  box, the window closes, its traces stop and its log is cleared. A browser that had a trace on with
+  1.0.1 has it off now.
+- **"About" says more.** It has the version, the server, the user, the versions of gobj-js and gobj-ui,
+  and links to the documentation, the source code, the licenses of the libraries and the
+  MIT License. The link to the documentation answered 404.
+
 ## gui_doccenter 1.0.1: a larger text (2027-01-02)
 
 - **The text is larger on every page.** A document has 18 pixels (16 before), and the list, its index and

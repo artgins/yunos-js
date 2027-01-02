@@ -24,8 +24,18 @@ const en = {
         "documents": "Documents",
         "about": "About",
         "about description": "Private documents, encrypted where they are kept, for the people who can read them.",
+        "version": "Version",
+        "server": "Server",
+        "user": "User",
+        "made with": "Made with",
         "documentation": "Documentation",
-        "licenses": "Licenses",
+        "source code": "Source code",
+        "licenses of its libraries": "Licenses of its libraries",
+        "free software, mit license": "Free software, MIT License",
+
+        /*  The preferences  */
+        "developer tools": "Developer tools",
+        "developer tools help": "Adds “Developer” to the account menu: a window with the messages between this page and the server.",
 
         /*  The login  */
         "login welcome title": "Your documents, private",
