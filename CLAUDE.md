@@ -43,6 +43,9 @@ switch language**. The full rule lives in ONE place, gobj-ui's README
 - The JS **yunos** (browser SPAs): `gui_agent`, `gui_treedb`,
   `gui_doccenter` (the page of the yuno `doccenter`). The most active-changing
   JS layer; it evolves on `main` with its own `CHANGELOG.md`.
+- Before you add or change a third-party library, read
+  [`THIRD-PARTY-LIBRARIES.md`](THIRD-PARTY-LIBRARIES.md): what each one costs, and
+  what is decided.
 - Depends on `@yuneta/gobj-js` / `@yuneta/gobj-ui` (v2) from the **npm
   registry**, like every application — not on the `kernel/js/*` checkouts. So a local
   edit to those libraries does NOT reach these SPAs: publish the library, then

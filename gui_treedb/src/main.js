@@ -82,13 +82,10 @@ import "@yuneta/gobj-ui/src/yui_icons.css";
 import "tabulator-tables/dist/css/tabulator.min.css";
 import "tabulator-tables/dist/css/tabulator_bulma.css";
 import "@yuneta/gobj-ui/src/tabulator.css";
-import "uplot/dist/uPlot.min.css";
-import "maplibre-gl/dist/maplibre-gl.css";
 import "vanilla-jsoneditor/themes/jse-theme-dark.css";
 import "tom-select/dist/css/tom-select.css";
 import "bulma-switch-control/css/main.css";
 
-import "@yuneta/gobj-ui/src/c_yui_map.css";
 import "@yuneta/gobj-ui/src/yui_toolbar.css";
 import "@yuneta/gobj-ui/src/lib_graph.css";
 import "./login.css";

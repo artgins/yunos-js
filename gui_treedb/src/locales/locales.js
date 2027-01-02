@@ -3,7 +3,7 @@
  *
  *          i18n
  *
- *          Copyright (c) 2025, ArtGins.
+ *          Copyright (c) 2025-2027, ArtGins.
  *          All Rights Reserved.
  ***********************************************************************/
 import {
@@ -12,7 +12,6 @@ import {
     kw_set_local_storage_value,
 } from "@yuneta/gobj-js";
 
-import {Settings as luxonSettings} from "luxon";
 import i18next from 'i18next';
 
 import {en} from "./en.js";
@@ -63,16 +62,6 @@ function setup_locale()
     ).then(function(t) {
         // initialized and ready to go!
     });
-
-    switch (locale) {
-        case "en":
-        case "es":
-            luxonSettings.defaultLocale = locale;
-            break;
-        default:
-            log_error("locale UNKNOWN: " + locale);
-            break;
-    }
 }
 
 /***************************************************************
@@ -84,7 +73,7 @@ function current_locale()
 }
 
 /***************************************************************
- *  Switch language at runtime, persist it, keep luxon in sync.
+ *  Switch language at runtime, persist it.
  ***************************************************************/
 function switch_locale(locale)
 {
@@ -95,9 +84,6 @@ function switch_locale(locale)
     }
     i18next.changeLanguage(locale);
     kw_set_local_storage_value("locale", locale);
-    if(locale === "en" || locale === "es") {
-        luxonSettings.defaultLocale = locale;
-    }
     return locale;
 }
 

@@ -1,10 +1,10 @@
-# The JavaScript libraries of the GUIs
+# The third-party libraries of the GUIs
 
 This page says which third-party libraries the GUIs of Yuneta use, what each one costs to a browser, and what is decided about
 them. Read it before you add a library, or change one for another.
 
 Measured on 2027-01-02, with `gui_agent` 1.9.7, `gui_treedb` 1.7.1, `gui_doccenter` 1.0.2 and gobj-ui 7.48.0. The first version of this page
-(July 2026) had estimated sizes, and some of them were wrong by a factor of two. Its text is in the history of git.
+(July 2026, `FUTURE-JS.md`) had estimated sizes, and some of them were wrong by a factor of two. Its text is in the history of git.
 
 ## The libraries in use
 
@@ -18,7 +18,7 @@ The size is the one of the library alone, minified and compressed with `gzip -9`
 | `tabulator-tables` | 6.7.1 | 101 KB | Tables | gobj-ui, `gui_agent`, `gui_treedb` |
 | `bulma` | 1.0.4 | 63 KB of CSS | The look of every GUI | All |
 | `uplot` | 1.6.32 | 21 KB | Charts of time | `C_YUI_UPLOT` of gobj-ui. No GUI of this repository has a chart |
-| `luxon` | 3.7.2 | 21 KB | Dates with time zones | Some applications. See [what is left to remove](#what-is-left-to-remove) |
+| `luxon` | 3.7.2 | 21 KB | Dates with time zones | Some applications. No GUI of this repository |
 | `tom-select` | 2.7.0 | 18 KB | A select with a search | The forms of gobj-ui |
 | `i18next` | 27.2.17 | 16 KB | The languages | All |
 
@@ -64,15 +64,14 @@ touch them.
 Three libraries of the first version are not here any more: `bootstrap-table` and `jquery`, which Tabulator replaces, and `@antv/s2`, which
 the first version rejected because it does not work well on a phone. No GUI uses them. Do not bring them back.
 
-## What is left to remove
+## What nobody uses, and stays
 
-None of these is a fault. They are bytes that nobody uses.
+`html2canvas` (44 KB) is in every page with a graph. `@antv/g`, the drawing part of G6, brings it to save a graph as an image, and no code
+of ours asks for that. To remove it, `vite.config.js` must give an empty module in its place, and each graph needs a test after that. It
+is 3% of the page, so it stays.
 
-- **`luxon` in `gui_treedb`** (21 KB). `src/locales/locales.js` gives it the language, and no other code of the page reads it. gobj-ui does
-  not need it: its editor of dates is its own since 7.26.47.
-- **The CSS of the map and of the charts in `gui_treedb`** (`src/main.js`, 11 KB). The page has neither.
-- **`html2canvas`** (44 KB), in every page with a graph. `@antv/g`, the drawing part of G6, brings it to save a graph as an image, and no code of
-  ours asks for that. To remove it, `vite.config.js` must give an empty module in its place. Test each graph after that.
+`gui_treedb` had `luxon`, and the CSS of the map and of the charts, and used none of them. The version after 1.7.1 does not have
+them, and it is 31 KB smaller.
 
 ## Before you add a library
 

@@ -6,6 +6,13 @@ Extracted from `yunetas/yunos/js` into its own repository and consumed back as a
 git **submodule** at `yunos/js` (the same model as `gobj-js` and `gobj-ui`), so
 the JS yunos — the most active-changing layer — evolve on their own line.
 
+## Unreleased
+
+- **gui_treedb: the first visit downloads 31 KB less.** The page had the library `luxon`, and the CSS of the map and of the charts of
+  gobj-ui, and used none of them. Nothing changes on the screen.
+- `FUTURE-JS.md` is now [`THIRD-PARTY-LIBRARIES.md`](THIRD-PARTY-LIBRARIES.md). It says what each library costs, measured, and what is
+  decided about it.
+
 ## gui_doccenter 1.0.2 + gobj-ui ^7.48.0: "About", and the developer tools as a preference (2027-01-02)
 
 - **The developer window is off, and the reader turns it on.** The Preferences page has the box
